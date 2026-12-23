@@ -1,49 +1,83 @@
-"""Dev Turnout for Git: install any state of an integration from a Git repository."""
+"""Dev Turnout for Git: install any state of an integration from a Git repository.
+
+There is one config entry, which stores all repositories, and a panel to manage
+them. A single sensor tells about new commits.
+"""
 
 from __future__ import annotations
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import (
-    ConfigEntryError,
-    ConfigEntryNotReady,
-    HomeAssistantError,
-)
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_INSTALLED_SHA
+from . import panel, websocket
+from .const import CONF_NAME, CONF_REPOSITORIES, DOMAIN, NAME
 from .coordinator import DevTurnoutConfigEntry, DevTurnoutCoordinator
-from .git import CannotConnect
-from .installer import is_installed
 
-PLATFORMS = [Platform.SELECT, Platform.UPDATE]
+PLATFORMS = [Platform.SENSOR]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register what cannot be removed again, and convert old entries."""
+    await _async_merge_old_entries(hass)
+    websocket.async_register(hass)
+    await panel.async_serve(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: DevTurnoutConfigEntry) -> bool:
-    """Install the integration, unless that was done before.
-
-    A branch is not followed here: a restart must not change installed code.
-    """
-    coordinator = DevTurnoutCoordinator(hass, entry)
-    if CONF_INSTALLED_SHA in entry.data and await hass.async_add_executor_job(
-        is_installed, hass.config.config_dir, coordinator.domain
-    ):
-        await coordinator.async_config_entry_first_refresh()
-    else:
-        try:
-            await coordinator.async_install(coordinator.ref)
-        except HomeAssistantError as err:
-            retry = isinstance(err.__cause__, CannotConnect)
-            raise (ConfigEntryNotReady if retry else ConfigEntryError)(
-                translation_domain=err.translation_domain,
-                translation_key=err.translation_key,
-                translation_placeholders=err.translation_placeholders,
-            ) from err
-
-    entry.runtime_data = coordinator
+    """Show the panel and look for new commits from now on."""
+    entry.runtime_data = DevTurnoutCoordinator(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await panel.async_show(hass)
+    # In the background: a slow server must not delay the start.
+    entry.async_create_background_task(
+        hass, entry.runtime_data.async_refresh(), f"{DOMAIN} first refresh"
+    )
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: DevTurnoutConfigEntry) -> bool:
-    """Unload a repository. The clone and the integration stay."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    """Hide the panel. The clones and the integrations stay."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    panel.async_hide(hass)
+    return True
+
+
+async def _async_merge_old_entries(hass: HomeAssistant) -> None:
+    """Turn the entries of version 1, one per repository, into a single one."""
+    # Keep an enabled one if there is any.
+    entries = sorted(
+        hass.config_entries.async_entries(DOMAIN),
+        key=lambda entry: entry.disabled_by is not None,
+    )
+    if all(entry.version > 1 for entry in entries):
+        return
+
+    repositories = {}
+    for entry in entries:
+        if entry.version > 1:
+            repositories |= entry.data[CONF_REPOSITORIES]
+            continue
+        data = dict(entry.data)
+        domain = data.pop("domain")
+        repositories[domain] = {CONF_NAME: entry.title, **data}
+
+    keep, *others = entries
+    hass.config_entries.async_update_entry(
+        keep,
+        title=NAME,
+        data={CONF_REPOSITORIES: repositories},
+        unique_id=None,
+        version=2,
+    )
+    er.async_get(hass).async_clear_config_entry(keep.entry_id)
+    dr.async_get(hass).async_clear_config_entry(keep.entry_id)
+    for entry in others:
+        await hass.config_entries.async_remove(entry.entry_id)

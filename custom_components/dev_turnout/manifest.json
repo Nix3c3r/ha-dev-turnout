@@ -3,11 +3,13 @@
   "name": "Dev Turnout for Git",
   "codeowners": ["@Nix3c3r"],
   "config_flow": true,
+  "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
   "documentation": "https://github.com/Nix3c3r/ha-dev-turnout",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/Nix3c3r/ha-dev-turnout/issues",
   "loggers": ["dulwich"],
   "requirements": ["dulwich==1.2.22"],
+  "single_config_entry": true,
   "version": "0.1.0"
 }

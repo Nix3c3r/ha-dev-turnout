@@ -9,23 +9,12 @@ from unittest.mock import patch
 import pytest
 from dulwich.objects import Blob, Commit, Tree
 from dulwich.repo import Repo
-from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import CONF_PATH, CONF_TOKEN, CONF_URL
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_mock_service,
-)
+from pytest_homeassistant_custom_component.common import async_mock_service
 
 from custom_components.dev_turnout import git, installer
-from custom_components.dev_turnout.const import (
-    CONF_DOMAIN,
-    CONF_INSTALLED_SHA,
-    CONF_REF,
-    DOMAIN,
-)
+from custom_components.dev_turnout.const import DOMAIN
 from custom_components.dev_turnout.git import GitRemote
 from custom_components.dev_turnout.repairs import async_create_fix_flow
 
@@ -290,80 +279,6 @@ def test_executable_files(git_server: GitServer, config: Path) -> None:
     run(config, git_server.url("demo.git"), path=".")
     assert os.access(config / PATH / "tool.sh", os.X_OK)
     assert not os.access(config / PATH / "manifest.json", os.X_OK)
-
-
-def entry_for(url: str, **changes: str) -> MockConfigEntry:
-    """Return a config entry as the config flow creates it."""
-    data = {
-        CONF_URL: url,
-        CONF_REF: "refs/heads/main",
-        CONF_PATH: PATH,
-        CONF_DOMAIN: "demo",
-    }
-    return MockConfigEntry(domain=DOMAIN, unique_id="demo", data=data | changes)
-
-
-async def test_setup_installs_once(
-    hass: HomeAssistant, git_server: GitServer, config: Path
-) -> None:
-    """The first setup installs and asks for a restart; later ones do neither."""
-    repo = git_server.add("private-demo.git")
-    sha = commit(repo, files(a="1"), "refs/heads/main")
-    entry = entry_for(git_server.url("private-demo.git"), **{CONF_TOKEN: TOKEN})
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    assert entry.data[CONF_INSTALLED_SHA] == sha
-    assert content(config / PATH)["a.py"] == "1"
-
-    issues = ir.async_get(hass)
-    issue = issues.async_get_issue(DOMAIN, "restart_required_demo")
-    assert issue is not None
-    assert issue.is_fixable and not issue.is_persistent
-    assert issue.translation_placeholders == {
-        "name": "Demo",
-        "version": "1.0.0",
-        "state": f"main ({sha[:7]})",
-    }
-
-    ir.async_delete_issue(hass, DOMAIN, "restart_required_demo")
-    commit(repo, files(a="2"), "refs/heads/main")
-    assert await hass.config_entries.async_reload(entry.entry_id)
-    assert content(config / PATH)["a.py"] == "1"
-    assert issues.async_get_issue(DOMAIN, "restart_required_demo") is None
-
-
-async def test_setup_errors(
-    hass: HomeAssistant, git_server: GitServer, caplog: pytest.LogCaptureFixture
-) -> None:
-    """Only a connection error is retried, and every message is translated."""
-    commit(git_server.add("demo.git"), files(), "refs/heads/main")
-    url = git_server.url("demo.git")
-    for entry, state, text in (
-        (
-            entry_for("http://127.0.0.1:1/demo.git"),
-            ConfigEntryState.SETUP_RETRY,
-            "cannot be reached",
-        ),
-        (
-            entry_for(url, **{CONF_REF: "refs/heads/gone"}),
-            ConfigEntryState.SETUP_ERROR,
-            "no such branch",
-        ),
-    ):
-        entry.add_to_hass(hass)
-        await hass.config_entries.async_setup(entry.entry_id)
-        assert entry.state is state
-        assert text in entry.reason
-        assert CONF_INSTALLED_SHA not in entry.data
-        await hass.config_entries.async_remove(entry.entry_id)
-
-    entry = entry_for(url)
-    entry.add_to_hass(hass)
-    with patch.object(installer, "_swap", side_effect=OSError("disk full")):
-        await hass.config_entries.async_setup(entry.entry_id)
-    assert entry.state is ConfigEntryState.SETUP_ERROR
-    assert "disk full" in entry.reason
-    assert not ir.async_get(hass).issues
 
 
 async def test_repair_restarts(hass: HomeAssistant) -> None:

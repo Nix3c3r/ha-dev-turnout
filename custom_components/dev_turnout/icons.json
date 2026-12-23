@@ -1,8 +1,8 @@
 {
   "entity": {
-    "select": {
-      "state": {
-        "default": "mdi:source-branch"
+    "sensor": {
+      "new_commits": {
+        "default": "mdi:source-commit"
       }
     }
   }

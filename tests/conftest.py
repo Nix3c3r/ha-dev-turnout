@@ -19,6 +19,7 @@ from dulwich.web import (
     WSGIRequestHandlerLogger,
     WSGIServerLogger,
 )
+from homeassistant.core import HomeAssistant
 
 TOKEN = "secret-token"
 AUTHOR = b"Test <test@example.com>"
@@ -27,6 +28,12 @@ AUTHOR = b"Test <test@example.com>"
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Let Home Assistant load the integration from custom_components."""
+
+
+@pytest.fixture(autouse=True)
+def without_frontend(hass: HomeAssistant) -> None:
+    """Do not set up the frontend; its package is large and not needed."""
+    hass.config.components |= {"frontend", "panel_custom"}
 
 
 @pytest.fixture
