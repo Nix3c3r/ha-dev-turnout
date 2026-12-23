@@ -35,7 +35,7 @@ Integrations that contain symlinks or submodules are not supported. Files in Git
 
 ## Switching and updating
 
-The panel lists all repositories. Choosing another branch or tag installs it at once; a commit is entered by its SHA. For a branch, the panel shows the new commits and offers to install them. A tag or a single commit gets no updates, even if the tag is moved.
+The panel lists all repositories. Choose another branch or tag, or enter the SHA of a commit, and confirm with “Install”. “Cancel” returns to the installed state. For a branch, the panel shows the new commits and offers to install them. A tag or a single commit gets no updates, even if the tag is moved.
 
 The panel asks the servers when it is opened. In the background they are asked every 15 minutes, for the only device of the integration. It has two entities for all repositories together.
 

@@ -212,6 +212,9 @@ class DevTurnoutPanel extends HTMLElement {
     this._checks = {};
     this._errors = {};
     this._busy = {};
+    // By domain: the state that is chosen but not installed yet. Kept here,
+    // because each change of a card draws it anew.
+    this._picks = {};
     // By domain: what to delete, while the user is asked about it.
     this._removals = {};
     this._onReady = () => this._load();
@@ -333,6 +336,7 @@ class DevTurnoutPanel extends HTMLElement {
     );
     if (!done) return;
     delete this._checks[domain];
+    delete this._picks[domain];
     await this._loadList();
     await this._check(domain);
   }
@@ -349,6 +353,7 @@ class DevTurnoutPanel extends HTMLElement {
     if (await this._run(domain, "removing", () => this._call("remove", request))) {
       delete this._checks[domain];
       delete this._removals[domain];
+      delete this._picks[domain];
       await this._loadList();
     }
   }
@@ -436,7 +441,7 @@ class DevTurnoutPanel extends HTMLElement {
         refs: check?.refs || [],
         current: ref,
         disabled: Boolean(busy),
-        onPick: (picked) => this._install(domain, picked),
+        domain,
       }),
       h(
         "div",
@@ -471,7 +476,8 @@ class DevTurnoutPanel extends HTMLElement {
         : h(
             "div",
             { className: "row spread" },
-            outdated || !installed
+            // A chosen state has its own button to install it.
+            (outdated || !installed) && !this._picks[domain]
               ? h("button", {
                   className: "primary",
                   textContent: this._t(installed ? "update" : "install"),
@@ -551,16 +557,20 @@ class DevTurnoutPanel extends HTMLElement {
   /**
    * A list of branches and tags, with a field for the SHA of a commit.
    *
-   * With `onPick`, a choice takes effect at once. Without it, read `value()`.
+   * With a `domain`, another choice can be installed or cancelled. Without it,
+   * read `value()`.
    */
-  _refPicker({ refs, current, disabled, onPick }) {
-    const known = refs.includes(current);
+  _refPicker({ refs, current, disabled, domain }) {
+    const pick = domain && this._picks[domain];
+    const selected = pick ? pick.ref : current;
     const option = (ref, prefix) =>
-      h("option", { value: ref, selected: ref === current }, ref.slice(prefix.length));
+      h("option", { value: ref, selected: ref === selected }, ref.slice(prefix.length));
     const group = (label, prefix) => {
       const members = refs.filter((ref) => ref.startsWith(prefix));
       // The chosen one is shown even if the server does not have it any more.
-      if (!known && current?.startsWith(prefix)) members.unshift(current);
+      for (const ref of new Set([selected, current])) {
+        if (ref?.startsWith(prefix) && !refs.includes(ref)) members.unshift(ref);
+      }
       return members.length
         ? h("optgroup", { label }, members.map((ref) => option(ref, prefix)))
         : null;
@@ -575,43 +585,77 @@ class DevTurnoutPanel extends HTMLElement {
         "optgroup",
         { label: this._t("commit") },
         isCommit
-          ? h("option", { value: current, selected: true }, short(current))
+          ? h(
+              "option",
+              { value: current, selected: selected === current },
+              short(current),
+            )
           : null,
-        h("option", { value: COMMIT }, this._t("commitOther")),
+        h(
+          "option",
+          { value: COMMIT, selected: selected === COMMIT },
+          this._t("commitOther"),
+        ),
       ),
     );
     const sha = h("input", {
       disabled,
+      required: selected === COMMIT,
+      value: pick?.sha || "",
       autocomplete: "off",
       spellcheck: false,
       pattern: "\\s*[0-9a-fA-F]{40}\\s*",
     });
-    const field = h("label", { hidden: true }, this._t("sha"), sha);
-    const button = onPick
-      ? h("button", {
-          hidden: true,
-          disabled,
-          textContent: this._t("install"),
-          onclick: () => sha.reportValidity() && onPick(sha.value.trim()),
-        })
+    const field = h("label", { hidden: selected !== COMMIT }, this._t("sha"), sha);
+    const value = () => (select.value === COMMIT ? sha.value.trim() : select.value);
+    const buttons = pick
+      ? h(
+          "div",
+          { className: "row" },
+          h("button", {
+            className: "primary",
+            disabled,
+            textContent: this._t("install"),
+            onclick: () => sha.reportValidity() && this._install(domain, value()),
+          }),
+          h("button", {
+            disabled,
+            textContent: this._t("cancel"),
+            onclick: () => this._pick(domain, null),
+          }),
+        )
       : null;
+    if (pick) sha.oninput = () => (pick.sha = sha.value);
     select.onchange = () => {
       const other = select.value === COMMIT;
+      if (domain) {
+        this._pick(domain, select.value === current ? null : select.value);
+        return;
+      }
       field.hidden = !other;
       sha.required = other;
-      if (button) button.hidden = !other;
       if (other) sha.focus();
-      else onPick?.(select.value);
     };
     const element = h(
       "div",
       { className: "state" },
       h("label", {}, this._t("state"), select),
       field,
-      button,
+      buttons,
     );
-    element.value = () => (select.value === COMMIT ? sha.value.trim() : select.value);
+    element.value = value;
     return element;
+  }
+
+  /** Choose a state without installing it; null returns to the current one. */
+  _pick(domain, ref) {
+    if (ref) this._picks[domain] = { ref, sha: "" };
+    else delete this._picks[domain];
+    // An error of the last attempt does not belong to the new choice.
+    delete this._errors[domain];
+    this._render();
+    const target = ref === COMMIT ? "input" : "select";
+    this._list.querySelector(`[data-domain="${domain}"] .state ${target}`)?.focus();
   }
 
   _showAddButton() {
