@@ -29,6 +29,14 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Let Home Assistant load the integration from custom_components."""
 
 
+@pytest.fixture
+def hass_config_dir(tmp_path: Path) -> str:
+    """Give each test its own configuration directory to install to."""
+    path = tmp_path / "config"
+    path.mkdir()
+    return str(path)
+
+
 def manifest(domain: str, **changes: object) -> str:
     """Return a manifest.json; a change to None removes the key."""
     data = {"domain": domain, "name": domain.title(), "version": "1.0.0"} | changes

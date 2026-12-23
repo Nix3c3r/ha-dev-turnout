@@ -6,11 +6,16 @@ every Git server works the same way.
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 import re
+import shutil
 import stat
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from dulwich.client import HttpGitClient, HTTPUnauthorized
@@ -33,6 +38,8 @@ TAG_PREFIX = "refs/tags/"
 ROOT_PATH = "."
 
 _FULL_SHA = re.compile(r"[0-9a-f]{40}")
+# A full or read-only disk is no connection problem.
+_DISK_ERRORS = {errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EACCES, errno.EPERM}
 _AUTH_STATUS = re.compile(r"unexpected http resp 40[13]\b")
 
 
@@ -108,6 +115,12 @@ class InvalidManifest(GitError):
     key = "invalid_manifest"
 
 
+class UnsupportedFile(GitError):
+    """The integration contains a symlink, a submodule or an unsafe name."""
+
+    key = "unsupported_file"
+
+
 @dataclass(frozen=True, slots=True)
 class RemoteRefs:
     """Branches and tags of a remote repository, full ref names to SHAs."""
@@ -158,40 +171,64 @@ class GitRemote:
 
         Fetches the single commit into a temporary directory, without history.
         """
-        want = sha.encode()
         with (
             tempfile.TemporaryDirectory(prefix="git_dev_hub_") as directory,
             Repo.init_bare(directory) as repo,
         ):
-            try:
-                self._client().fetch(
-                    self._path,
-                    repo,
-                    determine_wants=lambda refs, depth=None: [want],
-                    depth=1,
-                )
-            except Exception as err:
-                translated = _translate(err)
-                # Servers refuse an unknown commit in different ways: with an
-                # error message, a status 500 or by closing the connection.
-                # Network failures come from urllib3 and stay what they are.
-                if (
-                    isinstance(translated, CannotConnect)
-                    and isinstance(err, GitProtocolError)
-                    and not isinstance(err.__cause__, HTTPError)
-                ):
-                    translated = CommitNotFound()
-                raise translated from err
-
-            if want not in repo.object_store:
-                raise CommitNotFound
-            _, commit = peel_sha(repo.object_store, want)
-            if not isinstance(commit, Commit):
-                raise CommitNotFound
-            tree = _RepoTree(repo, commit.tree)
+            self._fetch(repo, [sha.encode()], depth=1)
+            _, tree = _open_commit(repo, sha)
             if path is not None:
                 return [tree.read_integration(path)]
             return tree.detect_integrations()
+
+    def export(
+        self, clone: Path, ref: str, path: str, target: Path
+    ) -> tuple[str, Integration]:
+        """Update the clone and write the integration at `path` to `target`.
+
+        Returns the SHA of the commit and the integration. The target must not
+        exist; after an error it may be incomplete.
+        """
+        remote = self.list_refs()
+        _, sha = resolve_ref(ref, remote)
+        with _open_clone(clone) as repo:
+            missing = {s.encode() for s in remote.refs.values()}
+            missing = {s for s in missing if s not in repo.object_store}
+            if missing:
+                self._fetch(repo, sorted(missing))
+            _mirror_refs(repo, remote)
+            # A commit that no branch or tag contains has to be asked for.
+            if sha.encode() not in repo.object_store:
+                self._fetch(repo, [sha.encode()])
+
+            commit, tree = _open_commit(repo, sha)
+            integration = tree.read_integration(path)
+            tree.export(path, target)
+            return commit, integration
+
+    def _fetch(
+        self, repo: Repo, wants: Sequence[bytes], depth: int | None = None
+    ) -> None:
+        """Fetch objects. Nothing about the remote is written to the config."""
+        try:
+            self._client().fetch(
+                self._path,
+                repo,
+                determine_wants=lambda refs, depth=None: list(wants),
+                depth=depth,
+            )
+        except Exception as err:
+            translated = _translate(err)
+            # Servers refuse an unknown commit in different ways: with an
+            # error message, a status 500 or by closing the connection.
+            # Network failures come from urllib3 and stay what they are.
+            if (
+                isinstance(translated, CannotConnect)
+                and isinstance(err, GitProtocolError)
+                and not isinstance(err.__cause__, HTTPError)
+            ):
+                translated = CommitNotFound()
+            raise translated from err
 
     @property
     def _path(self) -> str:
@@ -205,6 +242,38 @@ class GitRemote:
             timeout=TIMEOUT,
             quiet=True,
         )
+
+
+def _open_clone(path: Path) -> Repo:
+    """Open the bare clone; create it if it is missing or was left unfinished."""
+    try:
+        return Repo(str(path))
+    except NotGitRepository:
+        if path.exists():
+            shutil.rmtree(path)
+    path.mkdir(parents=True)
+    return Repo.init_bare(str(path))
+
+
+def _mirror_refs(repo: Repo, remote: RemoteRefs) -> None:
+    """Make the branches and tags of the clone equal to those of the remote."""
+    wanted = {name.encode(): sha.encode() for name, sha in remote.refs.items()}
+    # Delete first: a removed branch `a` would block a new branch `a/b`.
+    for name in repo.refs.allkeys():
+        if name.startswith(b"refs/") and name not in wanted:
+            repo.refs.remove_if_equals(name, None)
+    for name, sha in wanted.items():
+        repo.refs.set_if_equals(name, None, sha)
+
+
+def _open_commit(repo: Repo, sha: str) -> tuple[str, _RepoTree]:
+    """Return the SHA and the files of a commit, also for an annotated tag."""
+    if sha.encode() not in repo.object_store:
+        raise CommitNotFound
+    _, commit = peel_sha(repo.object_store, sha.encode())
+    if not isinstance(commit, Commit):
+        raise CommitNotFound
+    return commit.id.decode(), _RepoTree(repo, commit.tree)
 
 
 class _RepoTree:
@@ -278,6 +347,31 @@ class _RepoTree:
             raise InvalidManifest
         return Integration(domain=domain, name=name, version=version, path=path)
 
+    def export(self, path: str, target: Path) -> None:
+        """Write the files below a directory to a new directory."""
+        tree = self._lookup(path)
+        if not isinstance(tree, Tree):
+            raise IntegrationNotFound
+        self._write(tree, target)
+
+    def _write(self, tree: Tree, target: Path) -> None:
+        target.mkdir()
+        for entry in tree.items():
+            name = os.fsdecode(entry.path)
+            # Git does not create such names, but a server could send them.
+            if name in ("", ".", "..") or "/" in name or "\0" in name:
+                raise UnsupportedFile
+            if stat.S_ISDIR(entry.mode):
+                self._write(self._store[entry.sha], target / name)
+            elif stat.S_ISREG(entry.mode):
+                # Mode x never follows or overwrites anything that exists.
+                with (target / name).open("xb") as file:
+                    file.write(self._store[entry.sha].data)
+                if entry.mode & stat.S_IXUSR:
+                    (target / name).chmod(0o755)
+            else:
+                raise UnsupportedFile
+
 
 def normalize_url(url: str) -> str:
     """Return the URL without surrounding spaces and slashes, or raise."""
@@ -330,6 +424,8 @@ def _translate(err: Exception) -> Exception:
         return InvalidAuth()
     if isinstance(err, NotGitRepository):
         return RepositoryNotFound()
+    if isinstance(err, OSError) and err.errno in _DISK_ERRORS:
+        return err
     if isinstance(err, GitProtocolError | HTTPError | OSError):
         return CannotConnect()
     return err

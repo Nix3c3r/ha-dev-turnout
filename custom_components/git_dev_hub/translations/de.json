@@ -51,5 +51,56 @@
     "abort": {
       "already_configured": "Diese Integration wird bereits von Git Dev Hub verwaltet."
     }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Der Server ist nicht erreichbar oder hat nicht wie ein Git-Server geantwortet."
+    },
+    "commit_not_found": {
+      "message": "Der Server hat diesen Commit nicht geliefert."
+    },
+    "domain_changed": {
+      "message": "Unter dem Pfad liegt jetzt eine Integration mit einer anderen Domain. Entferne den Eintrag und füge das Repository neu hinzu."
+    },
+    "empty_repository": {
+      "message": "Das Repository hat noch keine Branches oder Tags."
+    },
+    "install_failed": {
+      "message": "Die Dateien konnten nicht geschrieben werden: {error}"
+    },
+    "integration_not_found": {
+      "message": "Keine manifest.json gefunden. Prüfe Stand und Pfad."
+    },
+    "invalid_auth": {
+      "message": "Zugriff verweigert. Prüfe das Token. Manche Server antworten auch so, wenn es das Repository nicht gibt."
+    },
+    "invalid_manifest": {
+      "message": "Die manifest.json ist ungültig. Sie braucht domain, name und version, und der Ordner muss wie die Domain heißen."
+    },
+    "invalid_ref": {
+      "message": "Diesen Branch oder Tag gibt es nicht. Ein Commit braucht den vollständigen SHA mit 40 Zeichen."
+    },
+    "own_integration": {
+      "message": "Git Dev Hub kann sich nicht selbst verwalten."
+    },
+    "repository_not_found": {
+      "message": "Unter dieser Adresse gibt es kein Git-Repository. Manche Server antworten auch so, wenn ein Token fehlt."
+    },
+    "unsupported_file": {
+      "message": "Die Integration enthält einen symbolischen Link, ein Submodul oder einen unzulässigen Dateinamen. Git Dev Hub kann sie nicht installieren."
+    }
+  },
+  "issues": {
+    "restart_required": {
+      "title": "Neustart für {name} erforderlich",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Neustart für {name} erforderlich",
+            "description": "{name} {version} wurde installiert, Stand: {state}. Home Assistant nutzt die neuen Dateien erst nach einem Neustart.\n\nBestätige, um Home Assistant jetzt neu zu starten."
+          }
+        }
+      }
+    }
   }
 }

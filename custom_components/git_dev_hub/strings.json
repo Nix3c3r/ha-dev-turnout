@@ -51,5 +51,56 @@
     "abort": {
       "already_configured": "This integration is already managed by Git Dev Hub."
     }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "The server cannot be reached or did not answer as a Git server."
+    },
+    "commit_not_found": {
+      "message": "The server did not provide this commit."
+    },
+    "domain_changed": {
+      "message": "The path now contains an integration with another domain. Remove the entry and add the repository again."
+    },
+    "empty_repository": {
+      "message": "The repository has no branches or tags yet."
+    },
+    "install_failed": {
+      "message": "The files could not be written: {error}"
+    },
+    "integration_not_found": {
+      "message": "No manifest.json found. Check the state and the path."
+    },
+    "invalid_auth": {
+      "message": "Access denied. Check the token. Some servers also answer this way when the repository does not exist."
+    },
+    "invalid_manifest": {
+      "message": "The manifest.json is not valid. It needs domain, name and version, and the folder must be named like the domain."
+    },
+    "invalid_ref": {
+      "message": "There is no such branch or tag. A commit needs its full SHA with 40 characters."
+    },
+    "own_integration": {
+      "message": "Git Dev Hub cannot manage itself."
+    },
+    "repository_not_found": {
+      "message": "There is no Git repository at this address. Some servers also answer this way when a token is missing."
+    },
+    "unsupported_file": {
+      "message": "The integration contains a symbolic link or a submodule, or a file name that is not allowed. Git Dev Hub cannot install it."
+    }
+  },
+  "issues": {
+    "restart_required": {
+      "title": "Restart required for {name}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restart required for {name}",
+            "description": "{name} {version} was installed from {state}. Home Assistant uses the new files only after a restart.\n\nSubmit to restart Home Assistant now."
+          }
+        }
+      }
+    }
   }
 }
