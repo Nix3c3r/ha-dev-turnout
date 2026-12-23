@@ -4,7 +4,16 @@ Developer tool for Home Assistant: install and quickly switch between any branch
 
 It speaks only the Git protocol and uses no host API, so Gogs, Gitea, Forgejo, GitLab, GitHub and plain Git servers are all treated the same.
 
-> **Status: early development.** Installing, switching, updating and removing work.
+> **Status: early release.** Installing, switching, updating and removing work. Private repositories with an access token are covered by automated tests only, not yet tried against a real server.
+
+## Installation
+
+Requires Home Assistant 2026.10 or newer. Dev Turnout for Git is not in the catalog of the Marketplace, so add it as a custom repository:
+
+- **Home Assistant 2026.11 or newer:** open **Settings > Marketplace** and choose **Add from link**.
+- **Home Assistant 2026.10 with HACS:** open the menu with the three dots in HACS, choose **Custom repositories** and select the type **Integration**.
+
+Enter `https://github.com/Nix3c3r/ha-dev-turnout`, install it and restart Home Assistant if it asks for it.
 
 ## Setup
 
