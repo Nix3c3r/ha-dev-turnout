@@ -8,6 +8,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from dulwich.repo import Repo
 from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.config_entries import SOURCE_USER, ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_PATH, CONF_TOKEN, CONF_URL
@@ -311,6 +312,26 @@ async def test_unusual_branches(git_server: GitServer, call: Call) -> None:
 
     del repo.refs[b"refs/heads/dev"]
     assert (await ok(call("check", domain="demo")))["latest_sha"] is None
+
+
+async def test_clone_is_tidied(
+    hass: HomeAssistant, git_server: GitServer, call: Call
+) -> None:
+    """An installation drops the commits of deleted branches in the background."""
+    repo = git_server.add("demo.git")
+    main = commit(repo, files("demo"), "refs/heads/main")
+    used = commit(repo, files("demo", text="1"), "refs/heads/used", parent=main)
+    gone = commit(repo, files("demo", text="2"), "refs/heads/gone", parent=main)
+    await ok(call("add", url=git_server.url("demo.git"), ref="used"))
+    del repo.refs[b"refs/heads/used"]
+    del repo.refs[b"refs/heads/gone"]
+    await ok(call("install", domain="demo", ref="main"))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    with Repo(str(Path(hass.config.config_dir, ".git_repos/demo"))) as clone:
+        assert main.encode() in clone.object_store
+        # Installed until now.
+        assert used.encode() in clone.object_store
+        assert gone.encode() not in clone.object_store
 
 
 async def test_remove(

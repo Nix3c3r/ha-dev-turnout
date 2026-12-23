@@ -54,7 +54,7 @@ def run(config: Path, url: str, ref: str = "refs/heads/main", **kw: str) -> str:
     remote = GitRemote(url, kw.get("token"))
     path = kw.get("path", PATH)
     return installer.install(
-        str(config), remote, ref, path, kw.get("domain", "demo")
+        str(config), remote, ref, path, kw.get("domain", "demo"), kw.get("installed")
     ).sha
 
 
@@ -97,7 +97,9 @@ def test_clone_mirrors_the_remote(git_server: GitServer, config: Path) -> None:
 
     clone = config / ".git_repos/demo"
     with Repo(str(clone)) as cloned:
-        assert set(cloned.refs.allkeys()) - {b"HEAD"} == {
+        assert {r for r in cloned.refs.allkeys() if b"/dev_turnout/" not in r} - {
+            b"HEAD"
+        } == {
             b"refs/heads/main",
             b"refs/heads/a/b",
             b"refs/tags/v1",
@@ -126,6 +128,77 @@ def test_history_is_cloned(git_server: GitServer, config: Path) -> None:
     run(config, git_server.url("demo.git"))
     with Repo(str(config / ".git_repos/demo")) as cloned:
         assert old.encode() in cloned.object_store
+
+
+def test_tidy(git_server: GitServer, config: Path) -> None:
+    """Commits of deleted branches go, the installed ones stay."""
+    repo = git_server.add("demo.git")
+    url = git_server.url("demo.git")
+    clone = config / ".git_repos/demo"
+
+    def has(sha: str) -> bool:
+        with Repo(str(clone)) as cloned:
+            return sha.encode() in cloned.object_store
+
+    assert not installer.tidy(str(config), "demo")
+    assert not clone.exists()
+
+    main = commit(repo, files(), "refs/heads/main")
+    gone = commit(repo, files(a="gone"), "refs/heads/gone", parent=main)
+    used = commit(repo, files(a="used"), "refs/heads/used", parent=main)
+    tag = commit(repo, files(a="tag"), parent=main)
+    annotated_tag(repo, "v1", tag)
+    run(config, url, "used")
+
+    # A branch that only moved on leaves nothing behind.
+    new = commit(repo, files(a="new"), "refs/heads/main", parent=main)
+    run(config, url, "used", installed=used)
+    assert not installer.tidy(str(config), "demo")
+
+    # The installed commit is on no branch any more. The other one is useless.
+    del repo.refs[b"refs/heads/gone"]
+    del repo.refs[b"refs/heads/used"]
+    assert run(config, url, "main", installed=used) == new
+    assert has(gone)
+    assert installer.tidy(str(config), "demo")
+    assert not has(gone)
+    assert all(has(sha) for sha in (main, new, used, tag))
+    assert not installer.tidy(str(config), "demo")
+    assert not list((clone.parent / ".tidy").iterdir())
+
+    # It also works on the new clone, and drops the commit replaced before.
+    assert run(config, url, "main", installed=new) == new
+    assert installer.tidy(str(config), "demo")
+    assert not has(used)
+    assert run(config, url, "v1", installed=new) == tag
+
+    # A commit that was only looked at, and force-pushed away before it was used.
+    seen = commit(repo, files(a="seen"), "refs/heads/main", parent=new)
+    GitRemote(url).list_changes(clone, new, seen)
+    assert has(seen)
+    commit(repo, files(a="other"), "refs/heads/main", parent=new)
+    run(config, url, "main", installed=tag)
+    assert installer.tidy(str(config), "demo")
+    assert not has(seen)
+
+
+def test_failed_tidy_keeps_the_clone(git_server: GitServer, config: Path) -> None:
+    """The old clone stays usable, and the next attempt succeeds."""
+    repo = git_server.add("demo.git")
+    url = git_server.url("demo.git")
+    commit(repo, files(), "refs/heads/main")
+    commit(repo, files(a="1"), "refs/heads/gone")
+    run(config, url)
+    del repo.refs[b"refs/heads/gone"]
+    run(config, url)
+    with (
+        patch.object(Repo, "fetch", side_effect=OSError("disk full")),
+        pytest.raises(OSError, match="disk full"),
+    ):
+        installer.tidy(str(config), "demo")
+    run(config, url)
+    assert installer.tidy(str(config), "demo")
+    run(config, url)
 
 
 def test_unfinished_clone_is_replaced(git_server: GitServer, config: Path) -> None:

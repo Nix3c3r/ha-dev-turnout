@@ -37,6 +37,12 @@ BRANCH_PREFIX = "refs/heads/"
 TAG_PREFIX = "refs/tags/"
 ROOT_PATH = "."
 
+# Refs of the clone that the remote does not have. The first keep the installed
+# commit, which a branch may lose on the server. The others mark commits that
+# may be useless by now, until the clone is tidied.
+_KEEP_PREFIX = b"refs/dev_turnout/keep/"
+_STALE_PREFIX = b"refs/dev_turnout/stale/"
+
 # How many commits an update lists at most.
 MAX_CHANGES = 20
 
@@ -185,12 +191,18 @@ class GitRemote:
             return tree.detect_integrations()
 
     def export(
-        self, clone: Path, ref: str, path: str, target: Path
+        self,
+        clone: Path,
+        ref: str,
+        path: str,
+        target: Path,
+        installed: str | None = None,
     ) -> tuple[str, Integration, RemoteRefs]:
         """Update the clone and write the integration at `path` to `target`.
 
         Returns the SHA of the commit, the integration and the refs of the
         remote. The target must not exist; after an error it may be incomplete.
+        The clone also keeps the commit that is installed so far.
         """
         remote = self.list_refs()
         _, sha = resolve_ref(ref, remote)
@@ -199,10 +211,10 @@ class GitRemote:
             missing = {s for s in missing if s not in repo.object_store}
             if missing:
                 self._fetch(repo, sorted(missing))
-            _mirror_refs(repo, remote)
             # A commit that no branch or tag contains has to be asked for.
             if sha.encode() not in repo.object_store:
                 self._fetch(repo, [sha.encode()])
+            _mirror_refs(repo, remote, {sha, installed} - {None})
 
             commit, tree = _open_commit(repo, sha)
             integration = tree.read_integration(path)
@@ -217,6 +229,8 @@ class GitRemote:
         with _open_clone(clone) as repo:
             if new.encode() not in repo.object_store:
                 self._fetch(repo, [new.encode()])
+                # No branch of the clone has it until it is installed.
+                repo.refs[_STALE_PREFIX + new.encode()] = new.encode()
             # A clone that was made anew may lack a commit no branch contains.
             known = [old.encode()] if old.encode() in repo.object_store else []
             return [
@@ -280,15 +294,69 @@ def _open_clone(path: Path) -> Repo:
     return Repo.init_bare(str(path))
 
 
-def _mirror_refs(repo: Repo, remote: RemoteRefs) -> None:
-    """Make the branches and tags of the clone equal to those of the remote."""
+def _mirror_refs(repo: Repo, remote: RemoteRefs, keep: set[str]) -> None:
+    """Make the branches and tags of the clone equal to those of the remote.
+
+    Commits they no longer point to are marked for `tidy_clone`.
+    """
     wanted = {name.encode(): sha.encode() for name, sha in remote.refs.items()}
+    for sha in keep:
+        if sha.encode() in repo.object_store:
+            wanted[_KEEP_PREFIX + sha.encode()] = sha.encode()
+    old = {sha for name, sha in repo.get_refs().items() if name.startswith(b"refs/")}
+    for sha in old - set(wanted.values()):
+        wanted[_STALE_PREFIX + sha] = sha
     # Delete first: a removed branch `a` would block a new branch `a/b`.
     for name in repo.refs.allkeys():
         if name.startswith(b"refs/") and name not in wanted:
             repo.refs.remove_if_equals(name, None)
     for name, sha in wanted.items():
         repo.refs.set_if_equals(name, None, sha)
+
+
+def tidy_clone(clone: Path) -> bool:
+    """Drop the commits that no branch or tag and no installation needs.
+
+    Returns whether there were any. The clone is then written anew next to the
+    old one and takes its place. An interruption at worst leaves no clone, and
+    the next installation makes one.
+    """
+    if not clone.is_dir():
+        return False
+    work = clone.parent / ".tidy" / clone.name
+    if work.exists():
+        shutil.rmtree(work)
+    with Repo(str(clone)) as repo:
+        refs = {n: sha for n, sha in repo.get_refs().items() if n.startswith(b"refs/")}
+        stale = {name for name in refs if name.startswith(_STALE_PREFIX)}
+        if not stale:
+            return False
+        needed = {name: sha for name, sha in refs.items() if name not in stale}
+        # Most branches only moved on, so their old commits are still needed.
+        lost = repo.get_walker(
+            include=[peel_sha(repo.object_store, refs[name])[1].id for name in stale],
+            # The walker would exclude only an annotated tag, not its commit.
+            exclude=[peel_sha(repo.object_store, s)[1].id for s in needed.values()],
+            max_entries=1,
+        )
+        if next(iter(lost), None) is None:
+            for name in stale:
+                repo.refs.remove_if_equals(name, None)
+            return False
+
+        try:
+            fresh = work / "new"
+            fresh.mkdir(parents=True)
+            with Repo.init_bare(str(fresh)) as target:
+                # Copies object by object; a repack would load all into memory.
+                repo.fetch(target, lambda refs, depth=None: list(set(needed.values())))
+                for name, sha in needed.items():
+                    target.refs[name] = sha
+            clone.rename(work / "old")
+            fresh.rename(clone)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    return True
 
 
 def _open_commit(repo: Repo, sha: str) -> tuple[str, _RepoTree]:

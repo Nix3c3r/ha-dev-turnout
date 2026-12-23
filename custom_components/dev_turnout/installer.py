@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .const import DOMAIN
-from .git import GitError, GitRemote, Integration, RemoteRefs
+from .git import GitError, GitRemote, Integration, RemoteRefs, tidy_clone
 
 CLONES = ".git_repos"
 CUSTOM_COMPONENTS = "custom_components"
@@ -53,12 +53,17 @@ def is_installed(config_dir: str, domain: str) -> bool:
 
 
 def install(
-    config_dir: str, remote: GitRemote, ref: str, path: str, domain: str
+    config_dir: str,
+    remote: GitRemote,
+    ref: str,
+    path: str,
+    domain: str,
+    installed: str | None = None,
 ) -> Installed:
     """Install the current state of a ref and keep the replaced folder.
 
     The folder in custom_components is only touched after everything was
-    fetched, checked and written.
+    fetched, checked and written. `installed` is the commit it has so far.
     """
     if domain == DOMAIN:
         raise OwnIntegration
@@ -69,7 +74,7 @@ def install(
     _remove(staged)
     try:
         sha, integration, refs = remote.export(
-            clone_path(config_dir, domain), ref, path, staged
+            clone_path(config_dir, domain), ref, path, staged, installed
         )
         if integration.domain != domain:
             raise DomainChanged
@@ -77,6 +82,11 @@ def install(
     finally:
         _remove(staged)
     return Installed(sha, integration, refs)
+
+
+def tidy(config_dir: str, domain: str) -> bool:
+    """Drop useless commits from the clone; return whether there were any."""
+    return tidy_clone(clone_path(config_dir, domain))
 
 
 def _swap(staged: Path, target: Path, backup: Path) -> None:

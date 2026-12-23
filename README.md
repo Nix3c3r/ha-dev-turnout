@@ -27,6 +27,8 @@ Adding a repository installs the chosen state:
 3. The new folder takes the place of `/config/custom_components/<domain>`. **An existing folder or symlink is replaced**; it is moved to `/config/custom_components/.backup/<domain>`, which holds one backup per integration.
 4. A repair issue asks for the restart that Home Assistant needs to load the new files, and can start it.
 
+Commits of branches that were deleted or force-pushed on the server are dropped from the clone after the next installation, in the background. The installed commit and the one before it are kept, even if no branch or tag contains them any more.
+
 If any step fails, the installed integration stays as it was. Nothing is ever installed on its own, also not after a restart.
 
 Integrations that contain symlinks or submodules are not supported. Files in Git LFS are installed as pointers.

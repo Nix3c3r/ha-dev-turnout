@@ -34,7 +34,14 @@ from .git import (
     resolve_ref,
     sort_refs,
 )
-from .installer import Installed, OwnIntegration, clone_path, install, is_installed
+from .installer import (
+    Installed,
+    OwnIntegration,
+    clone_path,
+    install,
+    is_installed,
+    tidy,
+)
 
 if TYPE_CHECKING:
     from .coordinator import DevTurnoutConfigEntry
@@ -177,7 +184,14 @@ async def async_switch(hass: HomeAssistant, domain: str, ref: str) -> None:
         with _translated_errors():
             refs = await hass.async_add_executor_job(remote.list_refs)
             ref, _ = resolve_ref(ref, refs)
-        installed = await _async_install(hass, remote, ref, data[CONF_PATH], domain)
+        installed = await _async_install(
+            hass,
+            remote,
+            ref,
+            data[CONF_PATH],
+            domain,
+            data.get(CONF_INSTALLED_SHA),
+        )
         _async_store(
             hass, domain, {**data, CONF_REF: ref, CONF_INSTALLED_SHA: installed.sha}
         )
@@ -196,14 +210,24 @@ async def async_remove(hass: HomeAssistant, domain: str) -> None:
 
 
 async def _async_install(
-    hass: HomeAssistant, remote: GitRemote, ref: str, path: str, domain: str
+    hass: HomeAssistant,
+    remote: GitRemote,
+    ref: str,
+    path: str,
+    domain: str,
+    previous: str | None = None,
 ) -> Installed:
     """Install a ref and ask for a restart; needs the lock."""
     with _translated_errors():
         installed = await hass.async_add_executor_job(
-            install, hass.config.config_dir, remote, ref, path, domain
+            install, hass.config.config_dir, remote, ref, path, domain, previous
         )
     _LOGGER.info("Installed %s from %s at %s", domain, ref, installed.sha)
+    # The user does not wait for it. Not bound to the entry: unloading it would
+    # release the lock while the job still runs.
+    hass.async_create_background_task(
+        _async_tidy(hass, domain), f"{DOMAIN} tidy {domain}"
+    )
     # Not persistent, so the restart itself clears it.
     ir.async_create_issue(
         hass,
@@ -220,6 +244,20 @@ async def _async_install(
         },
     )
     return installed
+
+
+async def _async_tidy(hass: HomeAssistant, domain: str) -> None:
+    """Drop useless commits from the clone. A failure harms nothing."""
+    async with _lock(hass, domain):
+        try:
+            tidied = await hass.async_add_executor_job(
+                tidy, hass.config.config_dir, domain
+            )
+        except Exception:
+            _LOGGER.exception("Cannot tidy the clone of %s", domain)
+            return
+    if tidied:
+        _LOGGER.debug("Removed useless commits from the clone of %s", domain)
 
 
 def _entry(hass: HomeAssistant) -> DevTurnoutConfigEntry:
