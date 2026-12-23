@@ -52,6 +52,18 @@
       "already_configured": "This integration is already managed by Dev Turnout for Git."
     }
   },
+  "entity": {
+    "select": {
+      "state": {
+        "name": "State"
+      }
+    },
+    "update": {
+      "commit": {
+        "name": "Commit"
+      }
+    }
+  },
   "exceptions": {
     "cannot_connect": {
       "message": "The server cannot be reached or did not answer as a Git server."

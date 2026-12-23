@@ -4,7 +4,7 @@ Developer tool for Home Assistant: install and quickly switch between any branch
 
 It speaks only the Git protocol and uses no host API, so Gogs, Gitea, Forgejo, GitLab, GitHub and plain Git servers are all treated the same.
 
-> **Status: early development.** Adding a repository and installing the chosen state work. Switching, updating and removing are not implemented yet.
+> **Status: early development.** Installing, switching and updating work. Removing is not implemented yet.
 
 ## Setup dialog
 
@@ -27,11 +27,24 @@ If any step fails, the installed integration stays as it was. Restarting Home As
 
 Integrations that contain symlinks or submodules are not supported. Files in Git LFS are installed as pointers.
 
+## Switching and updating
+
+Each managed integration is a device with two entities:
+
+- **State** (`select`) lists all branches and tags. Selecting one installs it at once, in the same way as above.
+- **Commit** (`update`) compares the installed commit with the newest one of the chosen branch and lists the new commits. A tag or a single commit gets no updates, even if the tag is moved.
+
+The server is asked every 15 minutes. To look for new commits right away, for example after a push, call the action `homeassistant.update_entity` for one of the two entities.
+
+The files are replaced at once, but Home Assistant runs the new code only after a restart.
+
+## Removing
+
 Removing an entry currently leaves the clone and the installed integration in place.
 
 ## Planned
 
-- A `select` entity for the state and an `update` entity for new commits
+- Single commits in the list of states, and a button to go back to the previous state
 - Remove the clone, or the clone and the installed integration
 
 ## Development

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from typing import Any
 
 import voluptuous as vol
@@ -21,15 +20,15 @@ from homeassistant.helpers.selector import (
 
 from .const import CONF_DOMAIN, CONF_REF, DOMAIN
 from .git import (
-    BRANCH_PREFIX,
-    TAG_PREFIX,
     GitError,
     GitRemote,
     Integration,
     RemoteRefs,
     normalize_path,
     normalize_url,
+    ref_label,
     resolve_ref,
+    sort_refs,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -173,29 +172,7 @@ class DevTurnoutConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 def _ref_options(remote: RemoteRefs) -> list[SelectOptionDict]:
-    """List the default branch, the other branches, then the tags.
-
-    Git does not send dates with the refs, so tags are sorted by the numbers in
-    their names, highest first.
-    """
-
-    def names(prefix: str) -> list[str]:
-        return [ref for ref in remote.refs if ref.startswith(prefix)]
-
-    branches = sorted(names(BRANCH_PREFIX), key=lambda r: (r != remote.default, r))
-    tags = sorted(names(TAG_PREFIX), key=_natural_key, reverse=True)
+    """Return the branches and tags for the dropdown."""
     return [
-        SelectOptionDict(value=ref, label=f"branch: {ref.removeprefix(BRANCH_PREFIX)}")
-        for ref in branches
-    ] + [
-        SelectOptionDict(value=ref, label=f"tag: {ref.removeprefix(TAG_PREFIX)}")
-        for ref in tags
-    ]
-
-
-def _natural_key(ref: str) -> list[tuple[int, int, str]]:
-    """Sort key that puts v0.10.0 after v0.9.0."""
-    return [
-        (1, int(part), "") if part.isdecimal() else (0, 0, part)
-        for part in re.split(r"(\d+)", ref)
+        SelectOptionDict(value=ref, label=ref_label(ref)) for ref in sort_refs(remote)
     ]

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .const import DOMAIN
-from .git import GitError, GitRemote, Integration
+from .git import GitError, GitRemote, Integration, RemoteRefs
 
 CLONES = ".git_repos"
 CUSTOM_COMPONENTS = "custom_components"
@@ -39,6 +39,12 @@ class Installed:
 
     sha: str
     integration: Integration
+    refs: RemoteRefs
+
+
+def clone_path(config_dir: str, domain: str) -> Path:
+    """Return the place of the clone."""
+    return Path(config_dir, CLONES, domain)
 
 
 def is_installed(config_dir: str, domain: str) -> bool:
@@ -62,15 +68,15 @@ def install(
     staged.parent.mkdir(parents=True, exist_ok=True)
     _remove(staged)
     try:
-        sha, integration = remote.export(
-            Path(config_dir, CLONES, domain), ref, path, staged
+        sha, integration, refs = remote.export(
+            clone_path(config_dir, domain), ref, path, staged
         )
         if integration.domain != domain:
             raise DomainChanged
         _swap(staged, components / domain, components / BACKUPS / domain)
     finally:
         _remove(staged)
-    return Installed(sha, integration)
+    return Installed(sha, integration, refs)
 
 
 def _swap(staged: Path, target: Path, backup: Path) -> None:

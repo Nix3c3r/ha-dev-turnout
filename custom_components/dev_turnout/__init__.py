@@ -2,89 +2,48 @@
 
 from __future__ import annotations
 
-import logging
-
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_PATH, CONF_TOKEN, CONF_URL
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.exceptions import (
+    ConfigEntryError,
+    ConfigEntryNotReady,
+    HomeAssistantError,
+)
 
-from .const import CONF_DOMAIN, CONF_INSTALLED_SHA, CONF_REF, DOMAIN
-from .git import BRANCH_PREFIX, TAG_PREFIX, CannotConnect, GitError, GitRemote
-from .installer import install, is_installed
+from .const import CONF_INSTALLED_SHA
+from .coordinator import DevTurnoutConfigEntry, DevTurnoutCoordinator
+from .git import CannotConnect
+from .installer import is_installed
 
-_LOGGER = logging.getLogger(__name__)
+PLATFORMS = [Platform.SELECT, Platform.UPDATE]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: DevTurnoutConfigEntry) -> bool:
     """Install the integration, unless that was done before.
 
     A branch is not followed here: a restart must not change installed code.
     """
-    if CONF_INSTALLED_SHA not in entry.data or not await hass.async_add_executor_job(
-        is_installed, hass.config.config_dir, entry.data[CONF_DOMAIN]
+    coordinator = DevTurnoutCoordinator(hass, entry)
+    if CONF_INSTALLED_SHA in entry.data and await hass.async_add_executor_job(
+        is_installed, hass.config.config_dir, coordinator.domain
     ):
-        await _async_install(hass, entry)
+        await coordinator.async_config_entry_first_refresh()
+    else:
+        try:
+            await coordinator.async_install(coordinator.ref)
+        except HomeAssistantError as err:
+            retry = isinstance(err.__cause__, CannotConnect)
+            raise (ConfigEntryNotReady if retry else ConfigEntryError)(
+                translation_domain=err.translation_domain,
+                translation_key=err.translation_key,
+                translation_placeholders=err.translation_placeholders,
+            ) from err
+
+    entry.runtime_data = coordinator
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: DevTurnoutConfigEntry) -> bool:
     """Unload a repository. The clone and the integration stay."""
-    return True
-
-
-async def _async_install(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Install the state of the entry and ask for a restart."""
-    domain = entry.data[CONF_DOMAIN]
-    ref = entry.data[CONF_REF]
-    try:
-        installed = await hass.async_add_executor_job(
-            install,
-            hass.config.config_dir,
-            GitRemote(entry.data[CONF_URL], entry.data.get(CONF_TOKEN)),
-            ref,
-            entry.data[CONF_PATH],
-            domain,
-        )
-    except CannotConnect as err:
-        raise ConfigEntryNotReady(
-            translation_domain=DOMAIN, translation_key=err.key
-        ) from err
-    except GitError as err:
-        raise ConfigEntryError(
-            translation_domain=DOMAIN, translation_key=err.key
-        ) from err
-    except OSError as err:
-        raise ConfigEntryError(
-            translation_domain=DOMAIN,
-            translation_key="install_failed",
-            translation_placeholders={"error": str(err)},
-        ) from err
-
-    _LOGGER.info("Installed %s from %s at %s", domain, ref, installed.sha)
-    hass.config_entries.async_update_entry(
-        entry, data={**entry.data, CONF_INSTALLED_SHA: installed.sha}
-    )
-    # Not persistent, so the restart itself clears it.
-    ir.async_create_issue(
-        hass,
-        DOMAIN,
-        f"restart_required_{domain}",
-        is_fixable=True,
-        is_persistent=False,
-        severity=ir.IssueSeverity.WARNING,
-        translation_key="restart_required",
-        translation_placeholders={
-            "name": installed.integration.name,
-            "version": installed.integration.version,
-            "state": _describe(ref, installed.sha),
-        },
-    )
-
-
-def _describe(ref: str, sha: str) -> str:
-    """Return a short text such as `main (a1b2c3d)`."""
-    if ref == sha:
-        return sha[:7]
-    return f"{ref.removeprefix(BRANCH_PREFIX).removeprefix(TAG_PREFIX)} ({sha[:7]})"
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

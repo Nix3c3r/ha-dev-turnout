@@ -65,7 +65,13 @@ class GitServer:
         return f"{self.base}/{name}"
 
 
-def commit(repo: Repo, files: dict[str, str], *refs: str) -> str:
+def commit(
+    repo: Repo,
+    files: dict[str, str],
+    *refs: str,
+    parent: str | None = None,
+    message: str = "Test",
+) -> str:
     """Commit exactly these files, point the refs to it and return the SHA."""
 
     def write(entries: dict[str, str]) -> bytes:
@@ -89,7 +95,8 @@ def commit(repo: Repo, files: dict[str, str], *refs: str) -> str:
     obj.author = obj.committer = AUTHOR
     obj.author_time = obj.commit_time = 1_700_000_000
     obj.author_timezone = obj.commit_timezone = 0
-    obj.message = b"Test"
+    obj.message = message.encode()
+    obj.parents = [parent.encode()] if parent else []
     repo.object_store.add_object(obj)
     for ref in refs:
         repo.refs[ref.encode()] = obj.id

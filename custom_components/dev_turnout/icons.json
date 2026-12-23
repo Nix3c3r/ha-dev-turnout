@@ -1,0 +1,9 @@
+{
+  "entity": {
+    "select": {
+      "state": {
+        "default": "mdi:source-branch"
+      }
+    }
+  }
+}

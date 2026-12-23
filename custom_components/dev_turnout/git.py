@@ -37,6 +37,9 @@ BRANCH_PREFIX = "refs/heads/"
 TAG_PREFIX = "refs/tags/"
 ROOT_PATH = "."
 
+# How many commits an update lists at most.
+MAX_CHANGES = 20
+
 _FULL_SHA = re.compile(r"[0-9a-f]{40}")
 # A full or read-only disk is no connection problem.
 _DISK_ERRORS = {errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EACCES, errno.EPERM}
@@ -183,11 +186,11 @@ class GitRemote:
 
     def export(
         self, clone: Path, ref: str, path: str, target: Path
-    ) -> tuple[str, Integration]:
+    ) -> tuple[str, Integration, RemoteRefs]:
         """Update the clone and write the integration at `path` to `target`.
 
-        Returns the SHA of the commit and the integration. The target must not
-        exist; after an error it may be incomplete.
+        Returns the SHA of the commit, the integration and the refs of the
+        remote. The target must not exist; after an error it may be incomplete.
         """
         remote = self.list_refs()
         _, sha = resolve_ref(ref, remote)
@@ -204,7 +207,29 @@ class GitRemote:
             commit, tree = _open_commit(repo, sha)
             integration = tree.read_integration(path)
             tree.export(path, target)
-            return commit, integration
+            return commit, integration, remote
+
+    def list_changes(self, clone: Path, old: str, new: str) -> list[tuple[str, str]]:
+        """Return SHA and subject of the commits in `new` but not in `old`.
+
+        Newest first, and one more than MAX_CHANGES if there are more.
+        """
+        with _open_clone(clone) as repo:
+            if new.encode() not in repo.object_store:
+                self._fetch(repo, [new.encode()])
+            # A clone that was made anew may lack a commit no branch contains.
+            known = [old.encode()] if old.encode() in repo.object_store else []
+            return [
+                (
+                    entry.commit.id.decode(),
+                    entry.commit.message.decode(errors="replace")
+                    .strip()
+                    .partition("\n")[0],
+                )
+                for entry in repo.get_walker(
+                    include=[new.encode()], exclude=known, max_entries=MAX_CHANGES + 1
+                )
+            ]
 
     def _fetch(
         self, repo: Repo, wants: Sequence[bytes], depth: int | None = None
@@ -416,6 +441,36 @@ def resolve_ref(ref: str, remote: RemoteRefs) -> tuple[str, str]:
     if _FULL_SHA.fullmatch(sha := ref.lower()):
         return sha, sha
     raise InvalidRef
+
+
+def ref_label(ref: str) -> str:
+    """Return the text to show for a ref, such as `branch: main`."""
+    if ref.startswith(BRANCH_PREFIX):
+        return f"branch: {ref.removeprefix(BRANCH_PREFIX)}"
+    if ref.startswith(TAG_PREFIX):
+        return f"tag: {ref.removeprefix(TAG_PREFIX)}"
+    return f"commit: {ref[:7]}"
+
+
+def sort_refs(remote: RemoteRefs) -> list[str]:
+    """List the default branch, the other branches, then the tags.
+
+    Git does not send dates with the refs, so tags are sorted by the numbers in
+    their names, highest first.
+    """
+    branches = [ref for ref in remote.refs if ref.startswith(BRANCH_PREFIX)]
+    tags = [ref for ref in remote.refs if ref.startswith(TAG_PREFIX)]
+    return sorted(branches, key=lambda ref: (ref != remote.default, ref)) + sorted(
+        tags, key=_natural_key, reverse=True
+    )
+
+
+def _natural_key(ref: str) -> list[tuple[int, int, str]]:
+    """Sort key that puts v0.10.0 after v0.9.0."""
+    return [
+        (1, int(part), "") if part.isdecimal() else (0, 0, part)
+        for part in re.split(r"(\d+)", ref)
+    ]
 
 
 def _translate(err: Exception) -> Exception:
