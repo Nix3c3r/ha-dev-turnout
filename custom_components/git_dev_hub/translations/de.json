@@ -1,0 +1,55 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Repository hinzufügen",
+        "description": "Gib das Git-Repository an, in dem deine Custom Integration liegt.",
+        "data": {
+          "url": "Repository-URL",
+          "token": "Zugriffstoken"
+        },
+        "data_description": {
+          "url": "HTTP- oder HTTPS-Adresse wie bei git clone.",
+          "token": "Nur für private Repositories nötig. Lesezugriff genügt."
+        }
+      },
+      "source": {
+        "title": "Stand wählen",
+        "description": "Wähle den Stand des Repositorys, der installiert werden soll.",
+        "data": {
+          "ref": "Branch, Tag oder Commit",
+          "path": "Pfad im Repository"
+        },
+        "data_description": {
+          "ref": "Wähle aus der Liste oder gib den vollständigen SHA eines Commits ein.",
+          "path": "Ordner mit der manifest.json. Leer lassen, um custom_components zu durchsuchen. Ein einzelner Punkt steht für das Hauptverzeichnis des Repositorys."
+        }
+      },
+      "integration": {
+        "title": "Integration wählen",
+        "description": "Das Repository enthält mehrere Integrationen.",
+        "data": {
+          "path": "Integration"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Gib die HTTP- oder HTTPS-Adresse eines Repositorys ein. SSH wird noch nicht unterstützt.",
+      "credentials_in_url": "Die Adresse enthält einen Benutzernamen oder ein Passwort. Entferne die Angabe und nutze das Token-Feld.",
+      "cannot_connect": "Der Server ist nicht erreichbar oder hat nicht wie ein Git-Server geantwortet.",
+      "invalid_auth": "Zugriff verweigert. Prüfe das Token. Manche Server antworten auch so, wenn es das Repository nicht gibt.",
+      "repository_not_found": "Unter dieser Adresse gibt es kein Git-Repository. Manche Server antworten auch so, wenn ein Token fehlt.",
+      "empty_repository": "Das Repository hat noch keine Branches oder Tags.",
+      "invalid_ref": "Diesen Branch oder Tag gibt es nicht. Ein Commit braucht den vollständigen SHA mit 40 Zeichen.",
+      "commit_not_found": "Der Server hat diesen Commit nicht geliefert.",
+      "invalid_path": "Der Pfad ist ungültig. Gib ihn relativ zum Hauptverzeichnis des Repositorys an.",
+      "integration_not_found": "Keine manifest.json gefunden. Prüfe Stand und Pfad.",
+      "invalid_manifest": "Die manifest.json ist ungültig. Sie braucht domain, name und version, und der Ordner muss wie die Domain heißen.",
+      "own_integration": "Git Dev Hub kann sich nicht selbst verwalten.",
+      "unknown": "Unerwarteter Fehler. Details stehen im Log."
+    },
+    "abort": {
+      "already_configured": "Diese Integration wird bereits von Git Dev Hub verwaltet."
+    }
+  }
+}

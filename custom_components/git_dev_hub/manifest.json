@@ -1,0 +1,13 @@
+{
+  "domain": "git_dev_hub",
+  "name": "Git Dev Hub",
+  "codeowners": ["@Nix3c3r"],
+  "config_flow": true,
+  "documentation": "https://github.com/Nix3c3r/ha-git-dev-hub",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/Nix3c3r/ha-git-dev-hub/issues",
+  "loggers": ["dulwich"],
+  "requirements": ["dulwich==1.2.22"],
+  "version": "0.1.0"
+}

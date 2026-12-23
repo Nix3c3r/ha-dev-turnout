@@ -1,0 +1,55 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add repository",
+        "description": "Enter the Git repository that contains your custom integration.",
+        "data": {
+          "url": "Repository URL",
+          "token": "Access token"
+        },
+        "data_description": {
+          "url": "HTTP or HTTPS address, as used for git clone.",
+          "token": "Only needed for private repositories. Read access is enough."
+        }
+      },
+      "source": {
+        "title": "Choose state",
+        "description": "Choose the state of the repository to install.",
+        "data": {
+          "ref": "Branch, tag or commit",
+          "path": "Path in the repository"
+        },
+        "data_description": {
+          "ref": "Choose from the list, or enter the full SHA of a commit.",
+          "path": "Folder that contains manifest.json. Leave empty to search custom_components. Enter a single dot for the root of the repository."
+        }
+      },
+      "integration": {
+        "title": "Choose integration",
+        "description": "The repository contains several integrations.",
+        "data": {
+          "path": "Integration"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Enter an HTTP or HTTPS address of a repository. SSH is not supported yet.",
+      "credentials_in_url": "The address contains a user name or password. Remove it and use the token field.",
+      "cannot_connect": "The server cannot be reached or did not answer as a Git server.",
+      "invalid_auth": "Access denied. Check the token. Some servers also answer this way when the repository does not exist.",
+      "repository_not_found": "There is no Git repository at this address. Some servers also answer this way when a token is missing.",
+      "empty_repository": "The repository has no branches or tags yet.",
+      "invalid_ref": "There is no such branch or tag. A commit needs its full SHA with 40 characters.",
+      "commit_not_found": "The server did not provide this commit.",
+      "invalid_path": "The path is not valid. Enter it relative to the root of the repository.",
+      "integration_not_found": "No manifest.json found. Check the state and the path.",
+      "invalid_manifest": "The manifest.json is not valid. It needs domain, name and version, and the folder must be named like the domain.",
+      "own_integration": "Git Dev Hub cannot manage itself.",
+      "unknown": "Unexpected error. See the log for details."
+    },
+    "abort": {
+      "already_configured": "This integration is already managed by Git Dev Hub."
+    }
+  }
+}

@@ -1,0 +1,35 @@
+[project]
+name = "ha-git-dev-hub"
+version = "0.1.0"
+description = "Developer tool for Home Assistant: install any branch, tag or commit of your own custom integrations from any Git repository."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.14.2"
+# Keep in step with "requirements" in custom_components/git_dev_hub/manifest.json.
+dependencies = ["dulwich==1.2.22"]
+
+[dependency-groups]
+dev = [
+    "pytest-homeassistant-custom-component",
+    "ruff",
+]
+
+[tool.uv]
+# Not a package: only manage the development environment.
+package = false
+# Home Assistant pins this version; the test plugin does not work with newer ones.
+constraint-dependencies = ["habluetooth==7.1.2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components"]
