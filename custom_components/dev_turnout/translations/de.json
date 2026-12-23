@@ -45,11 +45,11 @@
       "invalid_path": "Der Pfad ist ungültig. Gib ihn relativ zum Hauptverzeichnis des Repositorys an.",
       "integration_not_found": "Keine manifest.json gefunden. Prüfe Stand und Pfad.",
       "invalid_manifest": "Die manifest.json ist ungültig. Sie braucht domain, name und version, und der Ordner muss wie die Domain heißen.",
-      "own_integration": "Git Dev Hub kann sich nicht selbst verwalten.",
+      "own_integration": "Dev Turnout for Git kann sich nicht selbst verwalten.",
       "unknown": "Unerwarteter Fehler. Details stehen im Log."
     },
     "abort": {
-      "already_configured": "Diese Integration wird bereits von Git Dev Hub verwaltet."
+      "already_configured": "Diese Integration wird bereits von Dev Turnout for Git verwaltet."
     }
   },
   "exceptions": {
@@ -81,13 +81,13 @@
       "message": "Diesen Branch oder Tag gibt es nicht. Ein Commit braucht den vollständigen SHA mit 40 Zeichen."
     },
     "own_integration": {
-      "message": "Git Dev Hub kann sich nicht selbst verwalten."
+      "message": "Dev Turnout for Git kann sich nicht selbst verwalten."
     },
     "repository_not_found": {
       "message": "Unter dieser Adresse gibt es kein Git-Repository. Manche Server antworten auch so, wenn ein Token fehlt."
     },
     "unsupported_file": {
-      "message": "Die Integration enthält einen symbolischen Link, ein Submodul oder einen unzulässigen Dateinamen. Git Dev Hub kann sie nicht installieren."
+      "message": "Die Integration enthält einen symbolischen Link, ein Submodul oder einen unzulässigen Dateinamen. Dev Turnout for Git kann sie nicht installieren."
     }
   },
   "issues": {

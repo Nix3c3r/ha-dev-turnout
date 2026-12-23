@@ -19,15 +19,15 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
-from custom_components.git_dev_hub import git, installer
-from custom_components.git_dev_hub.const import (
+from custom_components.dev_turnout import git, installer
+from custom_components.dev_turnout.const import (
     CONF_DOMAIN,
     CONF_INSTALLED_SHA,
     CONF_REF,
     DOMAIN,
 )
-from custom_components.git_dev_hub.git import GitRemote
-from custom_components.git_dev_hub.repairs import async_create_fix_flow
+from custom_components.dev_turnout.git import GitRemote
+from custom_components.dev_turnout.repairs import async_create_fix_flow
 
 from .conftest import TOKEN, GitServer, annotated_tag, commit, manifest
 
@@ -256,7 +256,7 @@ def test_failed_swap_is_undone(
 
 
 def test_never_installs_itself(git_server: GitServer, config: Path) -> None:
-    """Git Dev Hub is refused before anything is written."""
+    """Dev Turnout for Git is refused before anything is written."""
     commit(
         git_server.add("demo.git"),
         {f"custom_components/{DOMAIN}/manifest.json": manifest(DOMAIN)},

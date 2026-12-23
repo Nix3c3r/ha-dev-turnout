@@ -1159,7 +1159,7 @@ wheels = [
 ]
 
 [[package]]
-name = "ha-git-dev-hub"
+name = "ha-dev-turnout"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

@@ -11,9 +11,9 @@ from homeassistant.const import CONF_PATH, CONF_TOKEN, CONF_URL
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.git_dev_hub.config_flow import _ref_options
-from custom_components.git_dev_hub.const import CONF_DOMAIN, CONF_REF, DOMAIN
-from custom_components.git_dev_hub.git import GitRemote, RemoteRefs
+from custom_components.dev_turnout.config_flow import _ref_options
+from custom_components.dev_turnout.const import CONF_DOMAIN, CONF_REF, DOMAIN
+from custom_components.dev_turnout.git import GitRemote, RemoteRefs
 
 from .conftest import TOKEN, GitServer, commit, manifest
 
@@ -83,7 +83,7 @@ async def test_commit_and_path(hass: HomeAssistant, git_server: GitServer) -> No
 
 
 async def test_several_integrations(hass: HomeAssistant, git_server: GitServer) -> None:
-    """The user chooses one, and cannot choose Git Dev Hub itself."""
+    """The user chooses one, and cannot choose Dev Turnout for Git itself."""
     repo = git_server.add("demo.git")
     commit(repo, files("demo_one", "demo_two", DOMAIN), "refs/heads/main")
 

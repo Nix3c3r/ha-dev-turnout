@@ -1,4 +1,4 @@
-"""Git Dev Hub: install any state of a custom integration from a Git repository."""
+"""Dev Turnout for Git: install any state of an integration from a Git repository."""
 
 from __future__ import annotations
 

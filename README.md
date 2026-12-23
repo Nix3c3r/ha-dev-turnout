@@ -1,4 +1,4 @@
-# Git Dev Hub
+# Dev Turnout for Git
 
 Developer tool for Home Assistant: install and quickly switch between any branch, tag or commit of your own custom integrations, straight from any Git repository. No terminal needed.
 
@@ -9,10 +9,10 @@ It speaks only the Git protocol and uses no host API, so Gogs, Gitea, Forgejo, G
 ## Setup dialog
 
 1. **Repository:** the HTTP or HTTPS address, and an access token if the repository is private. SSH is planned.
-2. **State:** a branch, a tag or the full SHA of a commit. The path is optional: when it is empty, Git Dev Hub searches `custom_components`.
+2. **State:** a branch, a tag or the full SHA of a commit. The path is optional: when it is empty, Dev Turnout for Git searches `custom_components`.
 3. **Integration:** only asked when the repository contains several.
 
-Each integration can be managed by one entry only, and Git Dev Hub never manages itself. The token is stored in the Home Assistant config entry only.
+Each integration can be managed by one entry only, and Dev Turnout for Git never manages itself. The token is stored in the Home Assistant config entry only.
 
 ## Installing
 

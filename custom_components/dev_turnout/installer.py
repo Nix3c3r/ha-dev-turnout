@@ -22,7 +22,7 @@ STAGING = ".staging"
 
 
 class OwnIntegration(GitError):
-    """Git Dev Hub must never overwrite itself."""
+    """Dev Turnout for Git must never overwrite itself."""
 
     key = "own_integration"
 

@@ -1,4 +1,4 @@
-"""Config flow for Git Dev Hub: one config entry per managed integration."""
+"""Config flow for Dev Turnout for Git: one config entry per managed integration."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ STEP_USER_SCHEMA = vol.Schema(
 )
 
 
-class GitDevHubConfigFlow(ConfigFlow, domain=DOMAIN):
+class DevTurnoutConfigFlow(ConfigFlow, domain=DOMAIN):
     """Ask for the repository, then for the state and the integration in it."""
 
     VERSION = 1
@@ -106,7 +106,7 @@ class GitDevHubConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Unexpected error while reading the commit")
                 errors["base"] = "unknown"
             else:
-                # Git Dev Hub must never overwrite itself.
+                # Dev Turnout for Git must never overwrite itself.
                 self._integrations = [i for i in found if i.domain != DOMAIN]
                 if len(self._integrations) == 1:
                     return await self._async_create(self._integrations[0])

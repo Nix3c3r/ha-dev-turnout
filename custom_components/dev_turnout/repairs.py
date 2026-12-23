@@ -1,4 +1,4 @@
-"""Repairs for Git Dev Hub: restart Home Assistant after an installation."""
+"""Repairs for Dev Turnout for Git: restart Home Assistant after an installation."""
 
 from __future__ import annotations
 

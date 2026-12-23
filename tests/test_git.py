@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from custom_components.git_dev_hub import git
-from custom_components.git_dev_hub.git import GitRemote, RemoteRefs
+from custom_components.dev_turnout import git
+from custom_components.dev_turnout.git import GitRemote, RemoteRefs
 
 from .conftest import TOKEN, GitServer, annotated_tag, commit, manifest
 
@@ -18,7 +18,7 @@ DEMO = "custom_components/demo_one/manifest.json"
 def test_requirement_matches_the_tested_version() -> None:
     """The manifest installs the dulwich version the tests run with."""
     root = Path(__file__).parent.parent
-    text = (root / "custom_components/git_dev_hub/manifest.json").read_text()
+    text = (root / "custom_components/dev_turnout/manifest.json").read_text()
     requirement = json.loads(text)["requirements"][0]
     assert f'dependencies = ["{requirement}"]' in (root / "pyproject.toml").read_text()
 

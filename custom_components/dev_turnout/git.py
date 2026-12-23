@@ -172,7 +172,7 @@ class GitRemote:
         Fetches the single commit into a temporary directory, without history.
         """
         with (
-            tempfile.TemporaryDirectory(prefix="git_dev_hub_") as directory,
+            tempfile.TemporaryDirectory(prefix="dev_turnout_") as directory,
             Repo.init_bare(directory) as repo,
         ):
             self._fetch(repo, [sha.encode()], depth=1)

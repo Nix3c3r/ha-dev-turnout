@@ -1,8 +1,8 @@
-"""Constants for Git Dev Hub."""
+"""Constants for Dev Turnout for Git."""
 
 from __future__ import annotations
 
-DOMAIN = "git_dev_hub"
+DOMAIN = "dev_turnout"
 
 # Keys of the config entry data; the token uses CONF_TOKEN from Home Assistant.
 CONF_REF = "ref"
