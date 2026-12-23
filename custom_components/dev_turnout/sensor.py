@@ -6,13 +6,10 @@ from typing import Any, override
 
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, NAME
 from .coordinator import DevTurnoutConfigEntry, DevTurnoutCoordinator
-from .panel import URL_PATH
+from .entity import DevTurnoutEntity
 
 PARALLEL_UPDATES = 0
 
@@ -26,23 +23,12 @@ async def async_setup_entry(
     async_add_entities([NewCommitsSensor(entry.runtime_data)])
 
 
-class NewCommitsSensor(CoordinatorEntity[DevTurnoutCoordinator], SensorEntity):
+class NewCommitsSensor(DevTurnoutEntity, SensorEntity):
     """Counts the repositories whose branch has new commits."""
 
-    _attr_has_entity_name = True
-    _attr_translation_key = "new_commits"
-
     def __init__(self, coordinator: DevTurnoutCoordinator) -> None:
-        """Set up the sensor and the only device."""
-        super().__init__(coordinator)
-        entry_id = coordinator.config_entry.entry_id
-        self._attr_unique_id = f"{entry_id}_new_commits"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry_id)},
-            name=NAME,
-            entry_type=DeviceEntryType.SERVICE,
-            configuration_url=f"homeassistant://{URL_PATH}",
-        )
+        """Set up the sensor."""
+        super().__init__(coordinator, "new_commits")
 
     @property
     @override

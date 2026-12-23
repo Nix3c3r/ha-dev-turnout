@@ -13,6 +13,7 @@ from homeassistant.config_entries import SOURCE_USER, ConfigEntry, ConfigEntrySt
 from homeassistant.const import CONF_PATH, CONF_TOKEN, CONF_URL
 from homeassistant.core import HomeAssistant, State
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -42,6 +43,7 @@ from custom_components.dev_turnout.git import MAX_CHANGES, GitRemote
 from .conftest import TOKEN, GitServer, commit, manifest
 
 SENSOR = "sensor.dev_turnout_for_git_repositories_with_new_commits"
+UPDATE = "update.dev_turnout_for_git_repository_updates"
 
 type Call = Callable[..., Awaitable[dict[str, Any]]]
 
@@ -172,7 +174,6 @@ async def test_add_private(
             "ref": "refs/heads/main",
             "has_token": True,
             "installed_sha": main,
-            "restart_required": True,
         }
     ]
 
@@ -371,6 +372,81 @@ async def test_background_check(
     assert sensor(hass).attributes["failed"] == []
 
 
+async def test_update_all(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    git_server: GitServer,
+    call: Call,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """One update installs all repositories, also if one of them fails."""
+    client = await hass_ws_client(hass)
+
+    async def notes() -> str | None:
+        await client.send_json_auto_id(
+            {"type": "update/release_notes", "entity_id": UPDATE}
+        )
+        return (await client.receive_json())["result"]
+
+    async def update() -> None:
+        await hass.services.async_call(
+            "update", "install", {"entity_id": UPDATE}, blocking=True
+        )
+
+    def versions() -> tuple[str, Any, Any]:
+        state = hass.states.get(UPDATE)
+        assert state is not None
+        return (
+            state.state,
+            state.attributes["installed_version"],
+            state.attributes["latest_version"],
+        )
+
+    assert versions() == ("unknown", None, None)
+    old, new = {}, {}
+    names = ("one", "three", "two")
+    repos = {name: git_server.add(f"{name}.git") for name in names}
+    for name, repo in repos.items():
+        old[name] = commit(repo, files(name, text="1"), "refs/heads/main")
+        await ok(call("add", url=git_server.url(f"{name}.git"), ref="main"))
+    current = ", ".join(f"{n.title()} {old[n][:7]}" for n in names)
+    assert versions() == ("off", current, current)
+    assert await notes() is None
+
+    # "three" has no news, and the new commit of "one" cannot be installed.
+    new["one"] = commit(
+        repos["one"], {"README.md": "x"}, "refs/heads/main", parent=old["one"]
+    )
+    new["two"] = commit(
+        repos["two"],
+        files("two", text="2"),
+        "refs/heads/main",
+        parent=old["two"],
+        message="Fix <b> in a_b",
+    )
+    await entry.runtime_data.async_refresh()
+    assert versions() == (
+        "on",
+        f"One {old['one'][:7]}, Two {old['two'][:7]}",
+        f"One {new['one'][:7]}, Two {new['two'][:7]}",
+    )
+    assert await notes() == (
+        f"### One\n\n- `{new['one'][:7]}` Test\n\n"
+        f"### Two\n\n- `{new['two'][:7]}` Fix \\<b\\> in a\\_b"
+    )
+
+    with pytest.raises(HomeAssistantError, match="One: No manifest.json found"):
+        await update()
+    assert installed(hass, "one") == "1"
+    assert installed(hass, "two") == "2"
+    assert versions() == ("on", f"One {old['one'][:7]}", f"One {new['one'][:7]}")
+
+    commit(repos["one"], files("one", text="3"), "refs/heads/main")
+    await update()
+    assert installed(hass, "one") == "3"
+    assert versions()[0] == "off"
+
+
 async def test_only_administrators(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -425,5 +501,5 @@ async def test_old_entries(hass: HomeAssistant, git_server: GitServer) -> None:
     assert entry.state is ConfigEntryState.LOADED
     assert (entry.version, entry.title, entry.unique_id) == (2, NAME, None)
     assert entry.data == {CONF_REPOSITORIES: {d: data for _, d, data in entries}}
-    assert list(er.async_get(hass).entities) == [SENSOR]
+    assert set(er.async_get(hass).entities) == {SENSOR, UPDATE}
     assert [d.name for d in dr.async_get(hass).devices] == [NAME]

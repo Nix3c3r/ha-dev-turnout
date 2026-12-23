@@ -53,9 +53,6 @@ const TEXTS = {
     remove: "Remove from list",
     removeConfirm:
       "Remove {name} from the list?\n\nThe installed integration and the clone stay in place.",
-    restart: "Restart",
-    restartNeeded: "Home Assistant uses the new files only after a restart: {names}",
-    restartConfirm: "Restart Home Assistant now?",
     retry: "Try again",
   },
   de: {
@@ -102,10 +99,6 @@ const TEXTS = {
     remove: "Aus der Liste entfernen",
     removeConfirm:
       "{name} aus der Liste entfernen?\n\nDie installierte Integration und der Klon bleiben erhalten.",
-    restart: "Neu starten",
-    restartNeeded:
-      "Home Assistant nutzt die neuen Dateien erst nach einem Neustart: {names}",
-    restartConfirm: "Home Assistant jetzt neu starten?",
     retry: "Erneut versuchen",
   },
 };
@@ -140,7 +133,7 @@ const STYLE = `
     border: 1px solid var(--ha-card-border-color, var(--divider-color));
     border-radius: var(--ha-card-border-radius, 12px);
   }
-  .card:not(.row) > * + * { margin-top: 12px; }
+  .card > * + * { margin-top: 12px; }
   h2 { margin: 0; font-size: 18px; font-weight: 500; overflow-wrap: anywhere; }
   .muted, small { color: var(--secondary-text-color); overflow-wrap: anywhere; }
   small { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; }
@@ -150,7 +143,6 @@ const STYLE = `
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .spread { justify-content: space-between; }
   .error { color: var(--error-color, #db4437); }
-  .warning { border-color: var(--warning-color, #ffa600); }
   label { display: block; font-weight: 500; }
   input, select {
     display: block; width: 100%; min-height: 40px; margin-top: 4px; padding: 8px;
@@ -265,13 +257,12 @@ class DevTurnoutPanel extends HTMLElement {
       ariaLabel: this._t("refresh"),
       onclick: () => this._load(),
     });
-    this._banner = h("div");
     this._form = h("div");
     this._list = h("div");
     this.shadowRoot.append(
       h("style", { textContent: STYLE }),
       h("header", {}, this._menu, h("h1", {}, "Dev Turnout for Git"), this._refresh),
-      h("main", {}, this._banner, this._form, this._list),
+      h("main", {}, this._form, this._list),
     );
     this._listen();
     this._showAddButton();
@@ -345,40 +336,10 @@ class DevTurnoutPanel extends HTMLElement {
     }
   }
 
-  _restart() {
-    if (confirm(this._t("restartConfirm"))) {
-      this._hass.callService("homeassistant", "restart");
-    }
-  }
-
   _render() {
     const repositories = this._repositories || [];
     this._refresh.hidden = !repositories.length;
     this._refresh.disabled = Object.keys(this._busy).length > 0;
-
-    const waiting = repositories.filter((r) => r.restart_required);
-    this._banner.replaceChildren(
-      ...(waiting.length
-        ? [
-            h(
-              "div",
-              { className: "card warning row spread", role: "status" },
-              h(
-                "span",
-                {},
-                this._t("restartNeeded", {
-                  names: waiting.map((r) => r.name).join(", "),
-                }),
-              ),
-              h("button", {
-                className: "primary",
-                textContent: this._t("restart"),
-                onclick: () => this._restart(),
-              }),
-            ),
-          ]
-        : []),
-    );
 
     if (this._loadError) {
       this._list.replaceChildren(

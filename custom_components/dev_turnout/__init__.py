@@ -1,7 +1,7 @@
 """Dev Turnout for Git: install any state of an integration from a Git repository.
 
 There is one config entry, which stores all repositories, and a panel to manage
-them. A single sensor tells about new commits.
+them. One device has a sensor and an update entity for all of them.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from . import panel, websocket
 from .const import CONF_NAME, CONF_REPOSITORIES, DOMAIN, NAME
 from .coordinator import DevTurnoutConfigEntry, DevTurnoutCoordinator
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.UPDATE]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 

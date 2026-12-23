@@ -25,9 +25,9 @@ Adding a repository installs the chosen state:
 1. The repository is cloned to `/config/.git_repos/<domain>`, with all branches and tags. The clone never contains the token.
 2. The `manifest.json` is checked, and the files are written to a staging folder.
 3. The new folder takes the place of `/config/custom_components/<domain>`. **An existing folder or symlink is replaced**; it is moved to `/config/custom_components/.backup/<domain>`, which holds one backup per integration.
-4. The panel and a repair issue ask for the restart that Home Assistant needs to load the new files, and can start it.
+4. A repair issue asks for the restart that Home Assistant needs to load the new files, and can start it.
 
-If any step fails, the installed integration stays as it was. Nothing is ever installed without a click, also not after a restart.
+If any step fails, the installed integration stays as it was. Nothing is ever installed on its own, also not after a restart.
 
 Integrations that contain symlinks or submodules are not supported. Files in Git LFS are installed as pointers.
 
@@ -35,7 +35,11 @@ Integrations that contain symlinks or submodules are not supported. Files in Git
 
 The panel lists all repositories. Choosing another branch or tag installs it at once; a commit is entered by its SHA. For a branch, the panel shows the new commits and offers to install them. A tag or a single commit gets no updates, even if the tag is moved.
 
-The panel asks the servers when it is opened. In the background they are asked every 15 minutes, for one sensor that counts the **repositories with new commits**. Its attribute `repositories` lists them with `domain`, `name`, `branch`, `installed` and `latest`; `failed` lists those whose server did not answer. Use it for notifications and automations. The action `homeassistant.update_entity` asks right away, for example after a push.
+The panel asks the servers when it is opened. In the background they are asked every 15 minutes, for the only device of the integration. It has two entities for all repositories together.
+
+**Repository updates** appears with the other updates in the settings when a branch has new commits, and lists them. Installing it updates all of these repositories, one after the other. If one fails, the others are updated anyway and the error names it. To update a single repository, use the panel.
+
+The sensor counts the **repositories with new commits**, for notifications and automations. Its attribute `repositories` lists them with `domain`, `name`, `branch`, `installed` and `latest`; `failed` lists those whose server did not answer. The action `homeassistant.update_entity` asks right away, for example after a push.
 
 ## Removing
 

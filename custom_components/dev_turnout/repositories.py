@@ -52,7 +52,6 @@ async def async_list(hass: HomeAssistant) -> list[dict[str, Any]]:
     present = await hass.async_add_executor_job(
         lambda: {domain for domain in repositories if is_installed(config_dir, domain)}
     )
-    issues = ir.async_get(hass)
     return [
         {
             "domain": domain,
@@ -66,8 +65,6 @@ async def async_list(hass: HomeAssistant) -> list[dict[str, Any]]:
             "installed_sha": (
                 data.get(CONF_INSTALLED_SHA) if domain in present else None
             ),
-            "restart_required": issues.async_get_issue(DOMAIN, _restart_issue(domain))
-            is not None,
         }
         for domain, data in sorted(
             repositories.items(), key=lambda item: item[1][CONF_NAME].casefold()
@@ -186,6 +183,11 @@ async def async_switch(hass: HomeAssistant, domain: str, ref: str) -> None:
         )
 
 
+async def async_update(hass: HomeAssistant, domain: str) -> None:
+    """Install the current state of the chosen ref."""
+    await async_switch(hass, domain, _get(hass, domain)[CONF_REF])
+
+
 async def async_remove(hass: HomeAssistant, domain: str) -> None:
     """Stop managing a repository. The clone and the integration stay."""
     async with _lock(hass, domain):
@@ -206,7 +208,7 @@ async def _async_install(
     ir.async_create_issue(
         hass,
         DOMAIN,
-        _restart_issue(domain),
+        f"restart_required_{domain}",
         is_fixable=True,
         is_persistent=False,
         severity=ir.IssueSeverity.WARNING,
@@ -279,10 +281,6 @@ def _remote(data: dict[str, Any]) -> GitRemote:
 
 def _lock(hass: HomeAssistant, domain: str) -> asyncio.Lock:
     return hass.data.setdefault(_LOCKS, defaultdict(asyncio.Lock))[domain]
-
-
-def _restart_issue(domain: str) -> str:
-    return f"restart_required_{domain}"
 
 
 @contextmanager
