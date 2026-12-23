@@ -50,9 +50,18 @@ const TEXTS = {
     more: "and more",
     update: "Update",
     private: "with token",
-    remove: "Remove from list",
-    removeConfirm:
-      "Remove {name} from the list?\n\nThe installed integration and the clone stay in place.",
+    remove: "Remove…",
+    removeTitle: "Remove {name}",
+    removeHint: "The repository leaves this list. Its files stay unless you select them.",
+    removeClone: "Also delete the clone",
+    removeCloneHint: "The downloaded copy of the repository. The server is not changed.",
+    removeIntegration: "Also delete the installed integration",
+    removeIntegrationHint:
+      "Its folder in custom_components becomes the backup and replaces the previous one.",
+    inUse:
+      "The integration is still set up in Home Assistant. Delete it under Devices & services first, otherwise Home Assistant reports an error after the restart.",
+    removeAction: "Remove",
+    removing: "Removing…",
     retry: "Try again",
   },
   de: {
@@ -96,9 +105,20 @@ const TEXTS = {
     more: "und weitere",
     update: "Aktualisieren",
     private: "mit Token",
-    remove: "Aus der Liste entfernen",
-    removeConfirm:
-      "{name} aus der Liste entfernen?\n\nDie installierte Integration und der Klon bleiben erhalten.",
+    remove: "Entfernen…",
+    removeTitle: "{name} entfernen",
+    removeHint:
+      "Das Repository verschwindet aus dieser Liste. Seine Dateien bleiben, wenn du sie nicht auswählst.",
+    removeClone: "Auch den Klon löschen",
+    removeCloneHint:
+      "Die heruntergeladene Kopie des Repositorys. Auf dem Server ändert sich nichts.",
+    removeIntegration: "Auch die installierte Integration löschen",
+    removeIntegrationHint:
+      "Ihr Ordner in custom_components wird zum Backup und ersetzt das bisherige.",
+    inUse:
+      "Die Integration ist in Home Assistant noch eingerichtet. Lösche sie zuerst unter „Geräte & Dienste“, sonst meldet Home Assistant nach dem Neustart einen Fehler.",
+    removeAction: "Entfernen",
+    removing: "Wird entfernt…",
     retry: "Erneut versuchen",
   },
 };
@@ -144,6 +164,12 @@ const STYLE = `
   .spread { justify-content: space-between; }
   .error { color: var(--error-color, #db4437); }
   label { display: block; font-weight: 500; }
+  label.check { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; }
+  label.check input { width: 20px; min-height: 20px; margin: 0; }
+  label.check small { grid-column: 2; }
+  .remove { padding-top: 12px; border-top: 1px solid var(--divider-color); }
+  .remove > * + * { margin-top: 12px; }
+  .warning { padding-left: 12px; border-left: 4px solid var(--warning-color, #ffa600); }
   input, select {
     display: block; width: 100%; min-height: 40px; margin-top: 4px; padding: 8px;
     font: inherit; font-weight: 400; color: inherit;
@@ -186,6 +212,8 @@ class DevTurnoutPanel extends HTMLElement {
     this._checks = {};
     this._errors = {};
     this._busy = {};
+    // By domain: what to delete, while the user is asked about it.
+    this._removals = {};
     this._onReady = () => this._load();
   }
 
@@ -309,11 +337,18 @@ class DevTurnoutPanel extends HTMLElement {
     await this._check(domain);
   }
 
-  async _remove(repository) {
-    const { domain, name } = repository;
-    if (!confirm(this._t("removeConfirm", { name }))) return;
-    if (await this._run(domain, "checking", () => this._call("remove", { domain }))) {
+  async _askRemove(domain) {
+    this._removals[domain] = { clone: false, integration: false };
+    // The integration may have been set up or deleted since the last time.
+    await this._loadList();
+    this._list.querySelector(`[data-domain="${domain}"] .remove input`)?.focus();
+  }
+
+  async _remove(domain) {
+    const request = { domain, ...this._removals[domain] };
+    if (await this._run(domain, "removing", () => this._call("remove", request))) {
       delete this._checks[domain];
+      delete this._removals[domain];
       await this._loadList();
     }
   }
@@ -382,7 +417,7 @@ class DevTurnoutPanel extends HTMLElement {
     else if (!ref.startsWith(BRANCH)) status = this._t("pinned");
     else if (!outdated) status = this._t("upToDate");
 
-    return h(
+    const card = h(
       "section",
       { className: "card" },
       h(
@@ -431,21 +466,83 @@ class DevTurnoutPanel extends HTMLElement {
               : this._t("otherCommit", { sha: short(check.latest_sha) }),
           )
         : null,
+      this._removals[domain]
+        ? this._removeForm(repository, Boolean(busy))
+        : h(
+            "div",
+            { className: "row spread" },
+            outdated || !installed
+              ? h("button", {
+                  className: "primary",
+                  textContent: this._t(installed ? "update" : "install"),
+                  disabled: Boolean(busy),
+                  onclick: () => this._install(domain, ref),
+                })
+              : h("span"),
+            h("button", {
+              textContent: this._t("remove"),
+              disabled: Boolean(busy),
+              onclick: () => this._askRemove(domain),
+            }),
+          ),
+    );
+    card.dataset.domain = domain;
+    return card;
+  }
+
+  /** Ask what to delete together with the repository. */
+  _removeForm({ domain, name, in_use: inUse }, disabled) {
+    const choice = this._removals[domain];
+    const warning = h(
+      "div",
+      { className: "warning", role: "alert", hidden: !(inUse && choice.integration) },
+      this._t("inUse"),
+    );
+    // The choice is kept here, because each change of a card draws it anew.
+    const check = (key, label, hint) =>
+      h(
+        "label",
+        { className: "check" },
+        h("input", {
+          type: "checkbox",
+          disabled,
+          checked: choice[key],
+          onchange: (event) => {
+            choice[key] = event.target.checked;
+            warning.hidden = !(inUse && choice.integration);
+          },
+        }),
+        label,
+        h("small", {}, hint),
+      );
+    return h(
+      "div",
+      { className: "remove" },
+      h("strong", {}, this._t("removeTitle", { name })),
+      h("div", { className: "muted" }, this._t("removeHint")),
+      check("clone", this._t("removeClone"), this._t("removeCloneHint")),
+      check(
+        "integration",
+        this._t("removeIntegration"),
+        this._t("removeIntegrationHint"),
+      ),
+      warning,
       h(
         "div",
-        { className: "row spread" },
-        outdated || !installed
-          ? h("button", {
-              className: "primary",
-              textContent: this._t(installed ? "update" : "install"),
-              disabled: Boolean(busy),
-              onclick: () => this._install(domain, ref),
-            })
-          : h("span"),
+        { className: "row" },
         h("button", {
-          textContent: this._t("remove"),
-          disabled: Boolean(busy),
-          onclick: () => this._remove(repository),
+          className: "primary",
+          textContent: this._t("removeAction"),
+          disabled,
+          onclick: () => this._remove(domain),
+        }),
+        h("button", {
+          textContent: this._t("cancel"),
+          disabled,
+          onclick: () => {
+            delete this._removals[domain];
+            this._render();
+          },
         }),
       ),
     );

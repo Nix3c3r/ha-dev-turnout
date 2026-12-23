@@ -175,6 +175,7 @@ async def test_add_private(
             "ref": "refs/heads/main",
             "has_token": True,
             "installed_sha": main,
+            "in_use": False,
         }
     ]
 
@@ -352,6 +353,54 @@ async def test_remove(
         assert await error(call(command, domain="demo")) == "not_managed"
     await ok(call("add", **request))
     assert installed(hass) == "2"
+
+
+async def test_remove_files(
+    hass: HomeAssistant, entry: ConfigEntry, git_server: GitServer, call: Call
+) -> None:
+    """The clone and the integration are deleted only on request."""
+    commit(git_server.add("demo.git"), files("demo", text="1"), "refs/heads/main")
+    request = {"url": git_server.url("demo.git"), "ref": "main"}
+    clone = Path(hass.config.config_dir, ".git_repos/demo")
+    components = Path(hass.config.config_dir, "custom_components")
+    issues = ir.async_get(hass)
+
+    await ok(call("add", **request))
+    await ok(call("remove", domain="demo", clone=True))
+    assert not clone.exists()
+    assert installed(hass) == "1"
+    assert issues.async_get_issue(DOMAIN, "restart_required_demo")
+
+    # Never loaded, so there is nothing to restart for.
+    await ok(call("add", **request))
+    await ok(call("remove", domain="demo", integration=True))
+    assert clone.exists()
+    assert not (components / "demo").exists()
+    assert (components / ".backup/demo/a.py").read_text() == "1"
+    assert issues.async_get_issue(DOMAIN, "restart_required_demo") is None
+
+    await ok(call("add", **request))
+    hass.config.components.add("demo")
+    MockConfigEntry(domain="demo").add_to_hass(hass)
+    assert (await ok(call("list")))[0]["in_use"]
+    both = {"domain": "demo", "clone": True, "integration": True}
+    with patch.object(installer, "_swap", side_effect=OSError("boom")):
+        assert await error(call("remove", **both)) == "install_failed"
+    assert "demo" in entry.data[CONF_REPOSITORIES]
+    assert clone.exists()
+    await ok(call("remove", **both))
+    assert not clone.exists()
+    assert not (components / "demo").exists()
+    issue = issues.async_get_issue(DOMAIN, "restart_required_demo")
+    assert issue is not None
+    assert issue.translation_key == "restart_after_removal"
+    assert await ok(call("list")) == []
+
+    # Files that are gone already do not block the removal.
+    await ok(call("add", **request))
+    installer._remove(components / "demo")
+    installer._remove(clone)
+    await ok(call("remove", **both))
 
 
 async def test_background_check(

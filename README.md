@@ -4,7 +4,7 @@ Developer tool for Home Assistant: install and quickly switch between any branch
 
 It speaks only the Git protocol and uses no host API, so Gogs, Gitea, Forgejo, GitLab, GitHub and plain Git servers are all treated the same.
 
-> **Status: early development.** Installing, switching and updating work. Removing an installed integration is not implemented yet.
+> **Status: early development.** Installing, switching, updating and removing work.
 
 ## Setup
 
@@ -45,12 +45,16 @@ The sensor counts the **repositories with new commits**, for notifications and a
 
 ## Removing
 
-“Remove from list” only stops managing the repository. The clone and the installed integration stay in place, also when Dev Turnout for Git itself is removed.
+“Remove…” takes the repository off the list. The files stay in place unless you choose to delete them as well:
+
+- **The clone** in `/config/.git_repos/<domain>`. The server is never changed.
+- **The installed integration.** Its folder moves to `/config/custom_components/.backup/<domain>` and replaces the previous backup there. A repair issue asks for a restart if Home Assistant has loaded it. If the integration is still set up, delete it under **Devices & services** first; the panel warns about that.
+
+When Dev Turnout for Git itself is removed, all clones and installed integrations stay.
 
 ## Planned
 
 - Recent commits in the list of states, and a button to go back to the previous state
-- Remove the clone, or the clone and the installed integration
 
 ## Development
 

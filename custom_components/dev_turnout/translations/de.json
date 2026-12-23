@@ -77,6 +77,17 @@
     }
   },
   "issues": {
+    "restart_after_removal": {
+      "title": "Neustart zum Entfernen von {name} erforderlich",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Neustart zum Entfernen von {name} erforderlich",
+            "description": "{name} wurde aus custom_components gelöscht, läuft in Home Assistant aber noch bis zum nächsten Neustart.\n\nBestätige, um Home Assistant jetzt neu zu starten."
+          }
+        }
+      }
+    },
     "restart_required": {
       "title": "Neustart für {name} erforderlich",
       "fix_flow": {

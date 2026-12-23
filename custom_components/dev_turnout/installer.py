@@ -84,19 +84,36 @@ def install(
     return Installed(sha, integration, refs)
 
 
+def uninstall(config_dir: str, domain: str) -> bool:
+    """Move the integration to the backup; return whether there was one."""
+    if domain == DOMAIN:
+        raise OwnIntegration
+    components = Path(config_dir, CUSTOM_COMPONENTS)
+    if not os.path.lexists(components / domain):
+        return False
+    _swap(None, components / domain, components / BACKUPS / domain)
+    return True
+
+
+def delete_clone(config_dir: str, domain: str) -> None:
+    """Delete the clone."""
+    _remove(clone_path(config_dir, domain))
+
+
 def tidy(config_dir: str, domain: str) -> bool:
     """Drop useless commits from the clone; return whether there were any."""
     return tidy_clone(clone_path(config_dir, domain))
 
 
-def _swap(staged: Path, target: Path, backup: Path) -> None:
-    """Move target to backup and staged to target, or change nothing.
+def _swap(staged: Path | None, target: Path, backup: Path) -> None:
+    """Move target to backup and staged, if any, to target, or change nothing.
 
     A folder cannot replace another one in a single step, so the target is
     missing between two renames.
     """
     if not os.path.lexists(target):
-        staged.rename(target)
+        if staged:
+            staged.rename(target)
         return
 
     backup.parent.mkdir(exist_ok=True)
@@ -107,7 +124,8 @@ def _swap(staged: Path, target: Path, backup: Path) -> None:
     try:
         target.rename(backup)
         try:
-            staged.rename(target)
+            if staged:
+                staged.rename(target)
         except OSError:
             backup.rename(target)
             raise

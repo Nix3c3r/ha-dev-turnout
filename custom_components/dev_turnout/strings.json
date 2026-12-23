@@ -77,6 +77,17 @@
     }
   },
   "issues": {
+    "restart_after_removal": {
+      "title": "Restart required to remove {name}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restart required to remove {name}",
+            "description": "{name} was deleted from custom_components, but Home Assistant still runs it until the next restart.\n\nConfirm to restart Home Assistant now."
+          }
+        }
+      }
+    },
     "restart_required": {
       "title": "Restart required for {name}",
       "fix_flow": {

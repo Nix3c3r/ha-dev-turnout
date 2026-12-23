@@ -38,9 +38,11 @@ from .installer import (
     Installed,
     OwnIntegration,
     clone_path,
+    delete_clone,
     install,
     is_installed,
     tidy,
+    uninstall,
 )
 
 if TYPE_CHECKING:
@@ -72,6 +74,8 @@ async def async_list(hass: HomeAssistant) -> list[dict[str, Any]]:
             "installed_sha": (
                 data.get(CONF_INSTALLED_SHA) if domain in present else None
             ),
+            # Whether removing the files breaks something that is set up.
+            "in_use": bool(hass.config_entries.async_entries(domain)),
         }
         for domain, data in sorted(
             repositories.items(), key=lambda item: item[1][CONF_NAME].casefold()
@@ -202,11 +206,48 @@ async def async_update(hass: HomeAssistant, domain: str) -> None:
     await async_switch(hass, domain, _get(hass, domain)[CONF_REF])
 
 
-async def async_remove(hass: HomeAssistant, domain: str) -> None:
-    """Stop managing a repository. The clone and the integration stay."""
+async def async_remove(
+    hass: HomeAssistant, domain: str, *, clone: bool, integration: bool
+) -> None:
+    """Stop managing a repository, and delete its files if asked to.
+
+    The integration becomes the backup. After an error the repository is still
+    in the list, so that the user can try again.
+    """
+    config_dir = hass.config.config_dir
     async with _lock(hass, domain):
-        _get(hass, domain)
+        name = _get(hass, domain)[CONF_NAME]
+        with _translated_errors():
+            if integration and await hass.async_add_executor_job(
+                uninstall, config_dir, domain
+            ):
+                _LOGGER.info("Removed %s", domain)
+                _async_ask_restart_after_removal(hass, domain, name)
+            if clone:
+                await hass.async_add_executor_job(delete_clone, config_dir, domain)
         _async_store(hass, domain, None)
+
+
+@callback
+def _async_ask_restart_after_removal(
+    hass: HomeAssistant, domain: str, name: str
+) -> None:
+    """Ask for a restart if Home Assistant still runs the removed code."""
+    issue_id = f"restart_required_{domain}"
+    if domain not in hass.config.components:
+        # Installed, but never started.
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=True,
+        is_persistent=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="restart_after_removal",
+        translation_placeholders={"name": name},
+    )
 
 
 async def _async_install(

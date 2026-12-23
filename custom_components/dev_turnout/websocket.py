@@ -104,13 +104,20 @@ async def ws_install(
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): f"{DOMAIN}/remove", vol.Required("domain"): str}
+    {
+        vol.Required("type"): f"{DOMAIN}/remove",
+        vol.Required("domain"): str,
+        vol.Optional("clone", default=False): bool,
+        vol.Optional("integration", default=False): bool,
+    }
 )
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_remove(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Remove a repository from the list; its files stay."""
-    await repositories.async_remove(hass, msg["domain"])
+    """Remove a repository from the list, and its files only on request."""
+    await repositories.async_remove(
+        hass, msg["domain"], clone=msg["clone"], integration=msg["integration"]
+    )
     connection.send_result(msg["id"])
