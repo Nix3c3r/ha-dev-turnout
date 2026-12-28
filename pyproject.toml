@@ -1,6 +1,6 @@
 [project]
 name = "ha-dev-turnout"
-version = "0.1.0"
+version = "0.1.1"
 description = "Developer tool for Home Assistant: install any branch, tag or commit of your own custom integrations from any Git repository."
 readme = "README.md"
 license = "MIT"
