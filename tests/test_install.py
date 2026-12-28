@@ -4,19 +4,24 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
 from dulwich.objects import Blob, Commit, Tree
 from dulwich.repo import Repo
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import async_mock_service
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_mock_service,
+)
+from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
 from custom_components.dev_turnout import git, installer
 from custom_components.dev_turnout.const import DOMAIN
 from custom_components.dev_turnout.git import GitRemote
-from custom_components.dev_turnout.repairs import async_create_fix_flow
 
 from .conftest import TOKEN, GitServer, annotated_tag, commit, manifest
 
@@ -354,17 +359,49 @@ def test_executable_files(git_server: GitServer, config: Path) -> None:
     assert not os.access(config / PATH / "manifest.json", os.X_OK)
 
 
-async def test_repair_restarts(hass: HomeAssistant) -> None:
-    """Confirming the repair restarts Home Assistant."""
+async def test_repair_restarts(
+    hass: HomeAssistant, hass_client: ClientSessionGenerator
+) -> None:
+    """The dialog is answered before the restart, and only if one will happen."""
     assert await async_setup_component(hass, "repairs", {})
     calls = async_mock_service(hass, "homeassistant", "restart")
-    flow = await async_create_fix_flow(hass, "restart_required_demo", None)
-    flow.hass = hass
-    flow.handler = DOMAIN
-    flow.issue_id = "restart_required_demo"
-    flow.flow_id = "test"
-    result = await flow.async_step_init()
-    assert result["step_id"] == "confirm"
+    # Loads the integration, so that its repairs are known.
+    entry = MockConfigEntry(domain=DOMAIN, version=2, data={"repositories": {}})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    issue_id = "restart_required_demo"
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="restart_required",
+        translation_placeholders={"name": "Demo", "version": "1", "state": "main"},
+    )
+    client = await hass_client()
+    url = "/api/repairs/issues/fix"
+
+    async def post(url: str, data: dict[str, str]) -> dict[str, Any]:
+        response = await client.post(url, json=data)
+        assert response.status == 200
+        return await response.json()
+
+    flow = await post(url, {"handler": DOMAIN, "issue_id": issue_id})
+    assert flow["step_id"] == "confirm_restart"
+    assert flow["description_placeholders"]["name"] == "Demo"
+
+    check = "custom_components.dev_turnout.repairs.async_check_ha_config_file"
+    with patch(check, return_value="broken"):
+        result = await post(f"{url}/{flow['flow_id']}", {})
+    assert result["errors"] == {"base": "invalid_config"}
     assert not calls
-    await flow.async_step_confirm({})
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+
+    with patch(check, return_value=None):
+        result = await post(f"{url}/{flow['flow_id']}", {})
+    assert result["type"] == "create_entry"
+    assert result["description_placeholders"]["name"] == "Demo"
     assert len(calls) == 1
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None

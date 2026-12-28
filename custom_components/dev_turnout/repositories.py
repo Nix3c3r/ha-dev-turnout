@@ -245,7 +245,7 @@ def _async_ask_restart_after_removal(
         is_fixable=True,
         is_persistent=False,
         severity=ir.IssueSeverity.WARNING,
-        translation_key="restart_after_removal",
+        translation_key="restart_required_uninstall",
         translation_placeholders={"name": name},
     )
 
@@ -277,7 +277,7 @@ async def _async_install(
         is_fixable=True,
         is_persistent=False,
         severity=ir.IssueSeverity.WARNING,
-        translation_key="restart_required",
+        translation_key="restart_required_update" if previous else "restart_required",
         translation_placeholders={
             "name": installed.integration.name,
             "version": installed.integration.version,

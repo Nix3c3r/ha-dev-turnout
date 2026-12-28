@@ -273,6 +273,7 @@ async def test_switch_and_update(
     assert installed(hass) == "tag"
     issue = ir.async_get(hass).async_get_issue(DOMAIN, "restart_required_demo")
     assert issue is not None
+    assert issue.translation_key == "restart_required_update"
     assert issue.translation_placeholders["state"] == f"v1 ({tag[:7]})"
 
     # A moved tag is no update.
@@ -393,7 +394,7 @@ async def test_remove_files(
     assert not (components / "demo").exists()
     issue = issues.async_get_issue(DOMAIN, "restart_required_demo")
     assert issue is not None
-    assert issue.translation_key == "restart_after_removal"
+    assert issue.translation_key == "restart_required_uninstall"
     assert await ok(call("list")) == []
 
     # Files that are gone already do not block the removal.

@@ -77,25 +77,57 @@
     }
   },
   "issues": {
-    "restart_after_removal": {
-      "title": "Restart required to remove {name}",
-      "fix_flow": {
-        "step": {
-          "confirm": {
-            "title": "Restart required to remove {name}",
-            "description": "{name} was deleted from custom_components, but Home Assistant still runs it until the next restart.\n\nConfirm to restart Home Assistant now."
-          }
-        }
-      }
-    },
     "restart_required": {
       "title": "Restart required for {name}",
       "fix_flow": {
         "step": {
-          "confirm": {
+          "confirm_restart": {
             "title": "Restart required for {name}",
-            "description": "{name} {version} was installed from {state}. Home Assistant uses the new files only after a restart.\n\nSubmit to restart Home Assistant now."
+            "description": "Restart Home Assistant to finish installing {name} {version}, state {state}.",
+            "submit": "Restart"
           }
+        },
+        "error": {
+          "invalid_config": "Home Assistant cannot restart, because its configuration is not valid. See the logs for details."
+        },
+        "create_entry": {
+          "default": "Home Assistant is restarting to finish installing {name}."
+        }
+      }
+    },
+    "restart_required_uninstall": {
+      "title": "Restart required for {name}",
+      "fix_flow": {
+        "step": {
+          "confirm_restart": {
+            "title": "Restart required for {name}",
+            "description": "Restart Home Assistant to finish uninstalling {name}. It keeps running until then.",
+            "submit": "Restart"
+          }
+        },
+        "error": {
+          "invalid_config": "Home Assistant cannot restart, because its configuration is not valid. See the logs for details."
+        },
+        "create_entry": {
+          "default": "Home Assistant is restarting to finish uninstalling {name}."
+        }
+      }
+    },
+    "restart_required_update": {
+      "title": "Restart required for {name}",
+      "fix_flow": {
+        "step": {
+          "confirm_restart": {
+            "title": "Restart required for {name}",
+            "description": "Restart Home Assistant to finish updating {name} to {version}, state {state}.",
+            "submit": "Restart"
+          }
+        },
+        "error": {
+          "invalid_config": "Home Assistant cannot restart, because its configuration is not valid. See the logs for details."
+        },
+        "create_entry": {
+          "default": "Home Assistant is restarting to finish updating {name}."
         }
       }
     }

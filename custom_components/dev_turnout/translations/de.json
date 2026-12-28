@@ -77,25 +77,57 @@
     }
   },
   "issues": {
-    "restart_after_removal": {
-      "title": "Neustart zum Entfernen von {name} erforderlich",
-      "fix_flow": {
-        "step": {
-          "confirm": {
-            "title": "Neustart zum Entfernen von {name} erforderlich",
-            "description": "{name} wurde aus custom_components gelöscht, läuft in Home Assistant aber noch bis zum nächsten Neustart.\n\nBestätige, um Home Assistant jetzt neu zu starten."
-          }
-        }
-      }
-    },
     "restart_required": {
       "title": "Neustart für {name} erforderlich",
       "fix_flow": {
         "step": {
-          "confirm": {
+          "confirm_restart": {
             "title": "Neustart für {name} erforderlich",
-            "description": "{name} {version} wurde installiert, Stand: {state}. Home Assistant nutzt die neuen Dateien erst nach einem Neustart.\n\nBestätige, um Home Assistant jetzt neu zu starten."
+            "description": "Starte Home Assistant neu, um die Installation von {name} {version} abzuschließen, Stand: {state}.",
+            "submit": "Neu starten"
           }
+        },
+        "error": {
+          "invalid_config": "Home Assistant kann nicht neu starten, weil die Konfiguration ungültig ist. Details stehen im Protokoll."
+        },
+        "create_entry": {
+          "default": "Home Assistant startet neu, um die Installation von {name} abzuschließen."
+        }
+      }
+    },
+    "restart_required_uninstall": {
+      "title": "Neustart für {name} erforderlich",
+      "fix_flow": {
+        "step": {
+          "confirm_restart": {
+            "title": "Neustart für {name} erforderlich",
+            "description": "Starte Home Assistant neu, um das Entfernen von {name} abzuschließen. Bis dahin läuft die Integration weiter.",
+            "submit": "Neu starten"
+          }
+        },
+        "error": {
+          "invalid_config": "Home Assistant kann nicht neu starten, weil die Konfiguration ungültig ist. Details stehen im Protokoll."
+        },
+        "create_entry": {
+          "default": "Home Assistant startet neu, um das Entfernen von {name} abzuschließen."
+        }
+      }
+    },
+    "restart_required_update": {
+      "title": "Neustart für {name} erforderlich",
+      "fix_flow": {
+        "step": {
+          "confirm_restart": {
+            "title": "Neustart für {name} erforderlich",
+            "description": "Starte Home Assistant neu, um das Update von {name} auf {version} abzuschließen, Stand: {state}.",
+            "submit": "Neu starten"
+          }
+        },
+        "error": {
+          "invalid_config": "Home Assistant kann nicht neu starten, weil die Konfiguration ungültig ist. Details stehen im Protokoll."
+        },
+        "create_entry": {
+          "default": "Home Assistant startet neu, um das Update von {name} abzuschließen."
         }
       }
     }
